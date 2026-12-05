@@ -356,3 +356,36 @@ nav button.badge { position: relative; }
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }
 }
+
+/* ---- Leveling ---- */
+
+.lev { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 32px; align-content: start; }
+.lev-main { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+#lev-here h2 { font-size: 26px; }
+.lev-list { margin: 4px 0 0; padding: 0; list-style: none; }
+.lev-list li { padding: 2px 0; }
+#lev-note-box { display: flex; flex-direction: column; gap: 6px; }
+#lev-note { min-height: 160px; resize: vertical; line-height: 1.4; }
+.lev-side { display: flex; flex-direction: column; gap: 8px; }
+.lev-side h3:not(:first-child) { margin-top: 14px; }
+.lev-clock { font: 500 34px/1.1 var(--title); }
+.lev-clock.done { color: var(--accent); }
+.lev-splits { border-collapse: collapse; }
+.lev-splits th { text-align: left; font-weight: 400; color: var(--muted); padding: 1px 16px 1px 0; }
+.lev-splits tr.open td { color: var(--accent); }
+.lev-buttons { display: flex; gap: 8px; }
+.lev-check { display: flex; gap: 6px; align-items: baseline; }
+.lev-path { display: flex; gap: 6px; }
+.lev-path input { flex: 1; min-width: 0; }
+#lev-log.bad { color: var(--down); }
+
+/* The strip over the game: no window chrome, and readable over any scene. */
+html.strip-page, html.strip-page body { background: transparent; }
+#strip { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 2px; pointer-events: none; }
+.strip-line { display: flex; gap: 14px; align-items: baseline; padding: 3px 14px; border-radius: 6px; background: rgb(23 25 24 / .82);
+  font-size: 15px; white-space: nowrap; box-shadow: 0 0 0 1px rgb(169 197 183 / .25); }
+.strip-line strong { font: 500 16px var(--title); }
+.strip-line span { color: var(--muted); }
+.strip-clock { color: var(--accent) !important; }
+.strip-note { max-width: 620px; padding: 1px 10px; border-radius: 5px; background: rgb(23 25 24 / .72); font-size: 14px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

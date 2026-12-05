@@ -1,7 +1,8 @@
 // Windows, hotkeys and tray.
 //
-// Never touches the game's process or files. Each press of an item hotkey sends one copy (one action) and reads
-// the clipboard at most once. Without a press, it does neither. Live listings are in trade-api.ts.
+// Never touches the game's process, and the only game file it reads is the log (logs/Client.txt), for the leveling
+// companion. Each press of an item hotkey sends one copy (one action) and reads the clipboard at most once. Without a
+// press, it does neither. Live listings are in trade-api.ts.
 import {
   app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray,
 } from 'electron';
@@ -20,6 +21,8 @@ import {
 } from './game.ts';
 import { catalog, checkItem, prices, resolveLeague } from './market.ts';
 import { createLibrary, type LibraryOptions } from './library.ts';
+import { createLeveling } from './leveling.ts';
+import type { AreaData } from '../shared/client-log.ts';
 import { loadSettings, saveSettings } from './store.ts';
 import { createTools } from './tools.ts';
 import { createUpdates, notify } from './updates.ts';
@@ -29,6 +32,10 @@ const asset = (name: string) => path.join(__dirname, name);
 
 let panel: BrowserWindow;
 let popup: BrowserWindow;
+let strip: BrowserWindow;
+let leveling: ReturnType<typeof createLeveling>;
+let areaData: AreaData | undefined;
+const areas = () => (areaData ??= JSON.parse(fs.readFileSync(asset('areas.json'), 'utf8')) as AreaData);
 let tools: ReturnType<typeof createTools>;
 let updates: ReturnType<typeof createUpdates>;
 let tray: Tray | undefined;
@@ -99,6 +106,31 @@ function hideWindow(win: BrowserWindow) {
 function togglePanel() {
   if (panel.isVisible()) hideWindow(panel);
   else showPanel();
+}
+
+// ---- Leveling strip: a thin, click-through bar along the top of the game ----
+
+const STRIP = { width: 640, height: 46 };
+
+function createStrip() {
+  strip = appWindow({ ...STRIP, transparent: true, backgroundColor: '#00000000', focusable: false, resizable: false, hasShadow: false }, 'strip');
+  strip.setIgnoreMouseEvents(true);
+}
+
+function updateStrip() {
+  if (!strip || strip.isDestroyed()) return;
+  const want = settings.showStrip && isGameFocused() && !!leveling?.state().leveling.area;
+  if (!want) {
+    if (strip.isVisible()) strip.hide();
+    return;
+  }
+  const physical = gameBounds();
+  if (!physical) return;
+  const game = screen.screenToDipRect(null, physical);
+  const bounds = { x: Math.round(game.x + (game.width - STRIP.width) / 2), y: game.y + 6, ...STRIP };
+  const now = strip.getBounds();
+  if (now.x !== bounds.x || now.y !== bounds.y) strip.setBounds(bounds);
+  if (!strip.isVisible()) strip.showInactive();
 }
 
 // ---- Price panel ----
@@ -270,6 +302,7 @@ function setItemHotkeys(on: boolean): string[] {
 }
 
 function watchGameFocus() {
+  updateStrip();
   const focused = inGame();
   if (focused === gameFocused) return;
   gameFocused = focused;
@@ -302,7 +335,8 @@ const state = (): SettingsState => ({ settings, failedHotkeys });
 function registerIpc() {
   const handle = (channel: string, fn: (e: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown) => {
     ipcMain.handle(channel, (e, ...args) => {
-      if (e.sender !== panel.webContents && e.sender !== popup.webContents) throw new Error('Not allowed');
+      const fromStrip = e.sender === strip?.webContents && ['get-leveling', 'area-data'].includes(channel);
+      if (e.sender !== panel.webContents && e.sender !== popup.webContents && !fromStrip) throw new Error('Not allowed');
       return fn(e, ...args);
     });
   };
@@ -330,12 +364,16 @@ function registerIpc() {
     }
     if (patch.updates !== undefined && patch.updates !== 'auto') patch = { ...patch, updates: 'ask' };
     if (patch.hideOnClickAway !== undefined) patch = { ...patch, hideOnClickAway: patch.hideOnClickAway === true };
+    if (patch.showStrip !== undefined) patch = { ...patch, showStrip: patch.showStrip === true };
+    if (patch.clientLog !== undefined) patch = { ...patch, clientLog: String(patch.clientLog) };
     if (patch.opacity !== undefined) patch = { ...patch, opacity: Math.min(1, Math.max(0.4, patch.opacity)) };
     const next = { ...settings, ...patch };
     saveSettings(next);
     settings = next;
     if (patch.opacity !== undefined) for (const win of [panel, popup]) win.setOpacity(settings.opacity);
     if (patch.hotkeys) registerHotkeys();
+    if (patch.clientLog !== undefined) void leveling.start();
+    updateStrip();
     return state();
   });
   handle('copy', (_e, text: string) => clipboard.writeText(text));
@@ -403,6 +441,14 @@ function registerIpc() {
     if (problem) throw new Error(`Windows couldn't open the folder. ${problem}`);
   });
   handle('regex-data', async () => JSON.parse(await fs.promises.readFile(asset('regex-data.json'), 'utf8')));
+  handle('area-data', () => areas());
+  handle('get-leveling', () => leveling.state());
+  handle('zone-note', (_e, area: string, text: string) => leveling.setNote(String(area), String(text).slice(0, 4000)));
+  handle('leveling-run', (_e, action: 'start' | 'reset' | 'finish') => {
+    if (!['start', 'reset', 'finish'].includes(action)) throw new Error('Not allowed');
+    leveling.run(action);
+  });
+  handle('find-log', () => leveling.start());
   handle('get-update', () => updates.get());
   handle('check-update', () => updates.check());
   handle('download-update', () => updates.download());
@@ -431,6 +477,14 @@ if (!app.requestSingleInstanceLock()) {
       return league ? `${TRADE}/search/poe2/${encodeURIComponent(league)}` : TRADE;
     });
     popup = appWindow({ width: POPUP_WIDTH, height: 200, resizable: false }, 'check');
+    createStrip();
+    leveling = createLeveling({
+      dataFile: path.join(app.getPath('userData'), 'leveling.json'), areas, chosenPath: () => settings.clientLog,
+      send: (state) => {
+        for (const win of [panel, strip]) if (!win.isDestroyed()) win.webContents.send('leveling', state);
+        updateStrip();
+      },
+    });
     updates = createUpdates({
       mode: () => settings.updates,
       send: (state) => { if (!panel.isDestroyed()) panel.webContents.send('update', state); },
@@ -453,5 +507,6 @@ if (!app.requestSingleInstanceLock()) {
     if (process.argv.includes('--show')) panel.once('ready-to-show', () => showPanel());
     setTimeout(() => searchFor(''), 2000); // load the trade data before the first price check
     updates.start();
+    void leveling.start();
   });
 }

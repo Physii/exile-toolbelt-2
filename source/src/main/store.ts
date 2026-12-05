@@ -16,6 +16,8 @@ const DEFAULTS: Settings = {
   readListingsNote: false,
   updates: 'ask',
   hideOnClickAway: false,
+  clientLog: '',
+  showStrip: false,
 };
 
 const file = () => path.join(app.getPath('userData'), 'settings.json');

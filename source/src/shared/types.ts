@@ -1,3 +1,4 @@
+import type { AreaData, Leveling } from './client-log.ts';
 import type { RegexData } from './regex.ts';
 
 export interface Category { type: string; label: string; group: string; source: 'exchange' | 'stash' }
@@ -101,6 +102,10 @@ export interface Settings {
   hideOnClickAway: boolean;
   /** The user has read the note about where live listings come from. */
   readListingsNote: boolean;
+  /** Path of Exile 2's Client.txt, or '' to find it. */
+  clientLog: string;
+  /** Show the leveling strip over the game. */
+  showStrip: boolean;
   bounds?: Rect;
 }
 
@@ -187,6 +192,12 @@ export interface Api {
   openFolder(kind: LibraryKind): Promise<void>;
   /** The modifiers and names for the search builder. */
   regexData(): Promise<RegexData>;
+  areaData(): Promise<AreaData>;
+  getLeveling(): Promise<LevelingState>;
+  setZoneNote(area: string, text: string): Promise<void>;
+  levelingRun(action: 'start' | 'reset' | 'finish'): Promise<void>;
+  findLog(): Promise<void>;
+  onLeveling(cb: (state: LevelingState) => void): void;
   getUpdate(): Promise<UpdateState>;
   checkUpdate(): Promise<UpdateState>;
   downloadUpdate(): Promise<UpdateState>;
@@ -196,4 +207,14 @@ export interface Api {
   onTools(cb: (s: ToolsState) => void): void;
   onShowTab(cb: (tab: string) => void): void;
   onCheck(cb: (r: CheckResult) => void): void;
+}
+
+/** What the leveling companion knows. */
+export interface LevelingState {
+  logPath?: string;
+  /** Why it isn't following the log. */
+  problem?: string;
+  leveling: Leveling;
+  /** The user's note for each area id. */
+  notes: Record<string, string>;
 }

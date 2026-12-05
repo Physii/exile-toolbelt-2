@@ -8,7 +8,7 @@ await build({ ...node, entryPoints: ['src/main/main.ts'], outfile: 'dist/main.cj
 await build({ ...node, entryPoints: ['src/main/preload.ts'], outfile: 'dist/preload.cjs' });
 await build({ ...common, entryPoints: ['src/renderer/app.ts'], outfile: 'dist/app.js', platform: 'browser', format: 'iife' });
 for (const f of ['index.html', 'app.css']) fs.copyFileSync(`src/renderer/${f}`, `dist/${f}`);
-for (const f of ['icon.png', 'trade-data.json', 'trade-data-LICENSE.txt', 'regex-data.json', 'regex-data-LICENSE.txt']) fs.copyFileSync(`static/${f}`, `dist/${f}`);
+for (const f of ['icon.png', 'trade-data.json', 'trade-data-LICENSE.txt', 'regex-data.json', 'regex-data-LICENSE.txt', 'areas.json']) fs.copyFileSync(`static/${f}`, `dist/${f}`);
 
 // Both fonts use the SIL Open Font License, which has to be included with them.
 fs.mkdirSync('dist/fonts');

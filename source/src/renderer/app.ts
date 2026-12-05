@@ -7,6 +7,7 @@ import type {
 import { $, api, drawIcons, el, errorText, format, icon, note, priceText } from './dom.ts';
 import { setupNotes } from './notes.ts';
 import { setupRegex } from './regex.ts';
+import { setupLeveling, setupStrip } from './leveling.ts';
 
 const changeText = (n?: number) => (n == null ? '' : `${n > 0 ? '+' : ''}${n.toFixed(Math.abs(n) < 10 ? 1 : 0)}%`);
 
@@ -884,6 +885,10 @@ async function start() {
     setupPopup();
     return;
   }
+  if (location.hash === '#strip') {
+    setupStrip();
+    return;
+  }
   ({ settings, failedHotkeys } = await api.getSettings());
   $('panel').hidden = false;
   $('hide').addEventListener('click', () => void api.hide());
@@ -893,6 +898,10 @@ async function start() {
   setupCheck();
   refresh.regex = setupRegex();
   refresh.notes = setupNotes();
+  refresh.leveling = setupLeveling(() => settings, async (patch) => {
+    ({ settings, failedHotkeys } = await api.saveSettings(patch));
+  });
+  refresh.leveling();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh[tab]?.(); });
   setupSettings();
   setupMarket();

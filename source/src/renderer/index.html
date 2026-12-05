@@ -13,6 +13,7 @@
         <button role="tab" data-tab="market">Market</button>
         <button role="tab" data-tab="check">Price check</button>
         <button role="tab" data-tab="tools">Tools</button>
+        <button role="tab" data-tab="leveling">Leveling</button>
         <button role="tab" data-tab="regex">Regex</button>
         <button role="tab" data-tab="notes">Notes</button>
         <button role="tab" data-tab="settings">Settings</button>
@@ -69,6 +70,36 @@
           <div id="tool-slot"><p class="empty"></p></div>
         </div>
       </section>
+      <section id="leveling"><div class="pad scroll lev">
+        <div class="lev-main">
+          <div id="lev-here"></div>
+          <div id="lev-next-box"><h3>From here</h3><ul id="lev-next" class="lev-list"></ul></div>
+          <div id="lev-note-box">
+            <label for="lev-note">Your note for <span id="lev-note-area"></span></label>
+            <textarea id="lev-note" spellcheck="true" placeholder="What to do here, such as which way the exit is or what to pick up. Its first line shows on the strip when you enter this area."></textarea>
+          </div>
+        </div>
+        <div class="lev-side">
+          <h3>Run</h3>
+          <p id="lev-clock" class="lev-clock">Not started</p>
+          <table id="lev-splits" class="lev-splits"></table>
+          <div class="lev-buttons">
+            <button type="button" id="lev-start">Start now</button>
+            <button type="button" id="lev-finish">Finish</button>
+            <button type="button" id="lev-reset" class="plain">Reset</button>
+          </div>
+          <p class="note">A run starts by itself when a new character enters The Riverbank. Each new act is a split.</p>
+          <h3>Recent areas</h3>
+          <ul id="lev-recent" class="lev-list"></ul>
+          <h3>Setup</h3>
+          <label class="lev-check"><input id="lev-strip" type="checkbox"> Show a strip over the game with the area, levels, run time and your note</label>
+          <p id="lev-log" class="note" role="status"></p>
+          <form id="lev-path-form" class="lev-path">
+            <input id="lev-path" spellcheck="false" placeholder="Path to Client.txt (blank finds it)" aria-label="Path to Path of Exile 2's Client.txt">
+            <button>Use this</button>
+          </form>
+        </div>
+      </div></section>
       <section id="regex">
         <aside class="side" aria-label="Folders and saved searches">
           <input id="regex-search" type="search" placeholder="Find a saved search" aria-label="Find a saved search">
@@ -168,6 +199,7 @@
     <div id="tip" hidden></div>
   </div>
   <div id="popup" hidden></div>
+  <div id="strip" hidden></div>
   <script src="app.js"></script>
 </body>
 </html>
