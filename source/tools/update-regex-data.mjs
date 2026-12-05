@@ -1,11 +1,11 @@
-// Rebuilds static/regex-data.json: what each kind of item can have on it, and text that tells each one apart.
-// Sources: RePoE (https://github.com/repoe-fork/repoe, MIT code; its game data belongs to Grinding Gear Games) for
-// modifiers and descriptions, and Awakened PoE Trade (MIT) for beast, gem and bulk item names.
+// Rebuilds static/regex-data.json: what each kind of PoE 2 item can have on it, and text that tells each one apart.
+// Sources: RePoE's PoE 2 export (https://github.com/repoe-fork/repoe, MIT code; its game data belongs to Grinding Gear
+// Games) for modifiers and descriptions, and Exiled Exchange 2 (MIT) for gem and bulk item names.
 // Usage: npm run update-regex-data. Run it after a patch changes modifiers, and after npm run update-data, then npm test.
 import fs from 'node:fs';
 import { asLine, patterns, pieces } from '../src/shared/regex-match.ts';
 
-const REPOE = 'https://repoe-fork.github.io';
+const REPOE = 'https://repoe-fork.github.io/poe2';
 const trade = JSON.parse(fs.readFileSync('static/trade-data.json', 'utf8'));
 const ref = trade.source.split('@')[1];
 async function get(url) {
@@ -16,7 +16,7 @@ async function get(url) {
 const json = async (name) => JSON.parse(await get(`${REPOE}/${name}.min.json`));
 const [version, allMods, baseItems, itemClasses, itemText, licence] = await Promise.all([
   get(`${REPOE}/version.txt`), json('mods'), json('base_items'), json('item_classes'),
-  get(`https://raw.githubusercontent.com/SnosMe/awakened-poe-trade/${ref}/renderer/public/data/en/items.ndjson`),
+  get(`https://raw.githubusercontent.com/Kvan7/Exiled-Exchange-2/${ref}/renderer/public/data/en/items.ndjson`),
   get('https://raw.githubusercontent.com/repoe-fork/repoe/master/LICENSE.md'),
 ]);
 const mods = Object.entries(allMods).filter(([id, m]) => m.text && !/Royale/.test(id)).map(([, m]) => m);
@@ -48,20 +48,19 @@ const canSpawn = (mod, tags) => (mod.spawn_weights.find((w) => tags.has(w.tag))?
 
 const LABELS = [
   'Item Class:', 'Rarity: Normal', 'Rarity: Magic', 'Rarity: Rare', 'Rarity: Unique', 'Item Level: #', 'Quality: #%',
-  'Requirements:', 'Level: #', 'Str: #', 'Dex: #', 'Int: #', 'Corrupted', 'Twice Corrupted', 'Unidentified', 'Mirrored', 'Split',
+  'Requires: Level #, # Str, # Dex, # Int', 'Corrupted', 'Unidentified', 'Mirrored', 'Sanctified',
   'Prefix Modifier', 'Suffix Modifier', 'Implicit Modifier', 'Unique Modifier', 'Corruption Implicit Modifier',
-  'Fractured Prefix Modifier', 'Master Crafted Suffix Modifier', 'Searing Exarch Implicit Modifier (Lesser)',
-  'Eater of Worlds Implicit Modifier (Grand)', '(Tier: #)', '(Rank: #)', 'Unscalable Value', '#% Increased', '(augmented)',
-  '(implicit)', '(crafted)', '(fractured)', '(enchant)', 'Fractured Item', 'Synthesised Item', 'Searing Exarch Item',
-  'Eater of Worlds Item', 'Shaper Item', 'Elder Item', 'Crusader Item', 'Redeemer Item', 'Hunter Item', 'Warlord Item',
+  'Fractured Prefix Modifier', 'Fractured Suffix Modifier', 'Desecrated Prefix Modifier', 'Desecrated Suffix Modifier',
+  'Unrevealed Desecrated Modifier', '(Tier: #)', 'Unscalable Value', '#% Increased', '(augmented)',
+  '(implicit)', '(rune)', '(enchant)', '(fractured)', '(desecrated)', 'Fractured Item',
   // Modifier tags
   'Attribute, Life, Mana, Attack, Defences, Energy Shield, Physical, Damage, Elemental, Fire, Cold, Lightning, Chaos, Caster',
-  'Speed, Block, Armour, Evasion, Minion, Flask, Gem, Critical, Drop, Resistance, Curse, Ailment, Aura, Influence, Resource',
+  'Speed, Block, Armour, Evasion, Minion, Flask, Gem, Critical, Drop, Resistance, Curse, Ailment, Aura, Resource',
 ];
 const GEAR = [
-  'Sockets: R-G-B-W', 'Armour: #', 'Evasion Rating: #', 'Energy Shield: #', 'Ward: #', 'Chance to Block: #%',
-  'Physical Damage: #-#', 'Elemental Damage: #-#', 'Chaos Damage: #-#', 'Critical Strike Chance: #%', 'Attacks per Second: #',
-  'Weapon Range: # metres',
+  'Sockets: S S S', 'Armour: #', 'Evasion Rating: #', 'Energy Shield: #', 'Block chance: #%', 'Spirit: #',
+  'Physical Damage: #-#', 'Elemental Damage: #-#', 'Fire Damage: #-#', 'Cold Damage: #-#', 'Lightning Damage: #-#',
+  'Chaos Damage: #-#', 'Critical Hit Chance: #%', 'Attacks per Second: #', 'Reload Time: #', 'Grants Skill: Level #',
 ];
 
 // ---- Pools ----
@@ -153,60 +152,60 @@ function modPool(id, groups, noise, extra) {
 
 const affixSection = (m) => (m.generation_type === 'prefix' ? 'Prefixes' : 'Suffixes');
 
-// Maps. Every map modifier also has these three lines, which are searched with the map's own totals instead.
-const BONUS = /^#% (increased (Atlas Drops|Rarity of Items found) in this Area|increased Pack size|more (Maps|Threads|Currency|Scarabs|Divination Cards) found in Area)$/i;
-const mapMods = (tag) => mods.filter((m) => m.domain === 'area' && isAffix(m) && canSpawn(m, new Set([tag, 'high_level_map', 'map', 'default'])));
-const normalMaps = ['low_tier_map', 'mid_tier_map', 'top_tier_map'].flatMap(mapMods);
-modPool('maps', [
-  [(m) => affixSection(m), normalMaps], [() => 'Only on tier 17', mapMods('uber_tier_map')],
-], [
-  ...LABELS, 'Map (Tier #)', 'Map Tier: #', 'Atlas Drops: #%', 'Item Quantity: #%', 'Item Rarity: #%', 'Monster Pack Size: #%',
-  'More Maps: #%', 'More Threads: #%', 'More Currency: #%', 'More Scarabs: #%', 'More Divination Cards: #%', 'Monster Level: #',
-  'Nightmare Map', 'Blighted Map', 'Blight-ravaged Map', 'Quality (Currency): #%', 'Map Area:',
-  'Travel to this Map by using it in a personal Map Device. Maps can only be used once.',
+// Waystones. Each modifier also has bonus lines, which PoE adds up into the waystone's own totals, such as
+// "Waystone Drop Chance: +95%". Those are searched with the totals instead.
+const BONUS = /^(#% more (Waystones found in Area|Rarity of Items found in this Area|Pack size|Magic and Rare Monsters)|Monsters have #% more Effectiveness|Rare Monsters have #% more chance of Monster Modifiers)$/i;
+const waystoneMods = mods.filter((m) => m.domain === 'area' && isAffix(m) && m.spawn_weights.some((w) => w.weight > 0 && /^map_key_/.test(w.tag)));
+modPool('waystones', [[affixSection, waystoneMods]], [
+  ...LABELS, 'Waystone (Tier #)', 'Revives Available: #', 'Item Rarity: #%', 'Pack Size: #%', 'Monster Rarity: #%',
+  'Monster Effectiveness: #%', 'Waystone Drop Chance: #%', 'Magic Monsters: #%', 'Rare Monsters: #%',
+  'Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.',
   ...mods.filter((m) => m.domain === 'area' && m.generation_type === 'corrupted').flatMap((m) => linesOf(m).map((l) => readLine(l).key)),
 ], { skip: BONUS, share: true });
 
+// Precursor tablets. Most modifiers can be on any tablet; the rest only on one kind.
+const TABLET_KINDS = {
+  tower_augment_breach: 'Breach tablets', tower_augment_expedition: 'Expedition tablets', tower_augment_delirium: 'Delirium tablets',
+  tower_augment_ritual: 'Ritual tablets', tower_augment_map_boss: 'Overseer tablets', tower_augment_abyss: 'Abyss tablets',
+  tower_augment_incursion: 'Temple tablets',
+};
+const tabletMods = mods.filter((m) => m.domain === 'tablet' && isAffix(m) && m.spawn_weights.some((w) => w.weight > 0));
+const tabletSection = (m) => TABLET_KINDS[m.spawn_weights.find((w) => w.weight > 0)?.tag] ?? `Any tablet: ${affixSection(m).toLowerCase()}`;
+modPool('tablets', [[tabletSection, tabletMods]], [
+  ...LABELS, 'Tablet', '# uses remaining', '# use remaining', 'Can be used in a personal Map Device to add modifiers to a Map.',
+  ...bases.filter((b) => b.item_class === 'TowerAugmentation').map((b) => b.name),
+  ...mods.filter((m) => m.domain === 'tablet' && m.generation_type === 'unique').flatMap((m) => linesOf(m).map((l) => readLine(l).key)),
+], { share: true });
+
 // Gear
 const SLOTS = {
-  boots: ['Boots'], gloves: ['Gloves'], helmets: ['Helmet'], body: ['Body Armour'], shields: ['Shield'], belts: ['Belt'],
-  rings: ['Ring'], amulets: ['Amulet'], quivers: ['Quiver'], bows: ['Bow'], wands: ['Wand'],
-  'one-handed': ['Claw', 'Dagger', 'Rune Dagger', 'One Hand Axe', 'One Hand Sword', 'Thrusting One Hand Sword', 'One Hand Mace', 'Sceptre'],
-  'two-handed': ['Staff', 'Warstaff', 'Two Hand Axe', 'Two Hand Sword', 'Two Hand Mace'],
+  boots: ['Boots'], gloves: ['Gloves'], helmets: ['Helmet'], body: ['Body Armour'], shields: ['Shield'], bucklers: ['Buckler'],
+  foci: ['Focus'], belts: ['Belt'], rings: ['Ring'], amulets: ['Amulet'], quivers: ['Quiver'], bows: ['Bow'], crossbows: ['Crossbow'],
+  wands: ['Wand'], staves: ['Staff'], sceptres: ['Sceptre'],
+  'one-handed': ['One Hand Sword', 'One Hand Axe', 'One Hand Mace', 'Claw', 'Dagger', 'Spear', 'Flail'],
+  'two-handed': ['Two Hand Sword', 'Two Hand Axe', 'Two Hand Mace', 'Warstaff', 'Talisman'],
 };
-const INFLUENCE = ['shaper', 'elder', 'crusader', 'eyrie', 'basilisk', 'adjudicator'];
 const classTags = (classes) => {
   const sets = new Map();
   for (const b of bases) if (classes.includes(b.item_class)) sets.set(b.tags.join(), new Set(b.tags));
   return [...sets.values()];
 };
-const influenceTags = (classes) => classes.flatMap((c) => Object.values(itemClasses).filter((x) => x.name === c || x.id === c || itemClasses[c] === x)
-  .flatMap((x) => x.influence_tags ?? [])).map((t) => (typeof t === 'string' ? t : t.tag ?? t.name)).filter(Boolean);
 const itemMods = mods.filter((m) => m.domain === 'item');
-/** Modifiers from other sources, such as essences, the bench and corruption, can be on any gear. */
-const otherGear = [...new Set(mods.filter((m) => (['item', 'crafted', 'unveiled', 'delve'].includes(m.domain)) && m.generation_type !== 'unique')
+const desecrated = mods.filter((m) => m.domain === 'desecrated' && isAffix(m));
+/** Modifiers from other sources, such as essences and corruption, can be on any gear. */
+const otherGear = [...new Set(mods.filter((m) => m.domain === 'item' && (m.is_essence_only || m.generation_type === 'corrupted'))
   .flatMap((m) => linesOf(m).map((l) => readLine(l).key)))];
 const allGear = [];
 for (const [id, classes] of Object.entries(SLOTS)) {
   const tagSets = classTags(classes);
   if (!tagSets.length) throw new Error(`No bases for ${id}`);
-  const slotTags = new Set(tagSets.flatMap((s) => [...s]));
-  const influenced = new Set(influenceTags(classes));
   const ordinary = itemMods.filter((m) => isAffix(m) && !m.is_essence_only && tagSets.some((tags) => canSpawn(m, tags)));
-  const isInfluence = (m) => isAffix(m) && m.spawn_weights.some((w) => w.weight > 0 && influenced.has(w.tag));
-  const eldritch = itemMods.filter((m) => /^(searing_exarch|eater_of_worlds)_implicit$/.test(m.generation_type) && tagSets.some((tags) => canSpawn(m, tags)));
-  const influence = itemMods.filter((m) => isInfluence(m) && !ordinary.includes(m));
-  if (!['belts', 'rings', 'amulets', 'quivers'].includes(id) && !influence.length) console.warn(`${id}: no influence modifiers`);
-  const groups = [[affixSection, ordinary], [() => 'Influence', influence], [() => 'Eldritch implicits', eldritch]];
+  const dark = desecrated.filter((m) => tagSets.some((tags) => canSpawn(m, tags)) && !ordinary.includes(m));
+  const groups = [[affixSection, ordinary], [() => 'Desecrated', dark]];
   allGear.push(...ordinary);
-  // Other lines count as noise only if this kind of item could have them.
   const keys = new Set(groups.flatMap(([, list]) => list.flatMap((m) => linesOf(m).map((l) => readLine(l).key))));
-  const crafted = mods.filter((m) => ['crafted', 'unveiled', 'delve'].includes(m.domain)
-    || (m.domain === 'item' && (m.is_essence_only || m.generation_type === 'corrupted')))
-    .filter((m) => m.is_essence_only || !m.spawn_weights.length || m.spawn_weights.some((w) => w.weight > 0 && (w.tag === 'default' || slotTags.has(w.tag))));
   const noise = [
-    ...LABELS, ...GEAR, ...bases.filter((b) => classes.includes(b.item_class)).map((b) => b.name),
-    ...crafted.flatMap((m) => [m.name, ...linesOf(m).map((l) => readLine(l).key)]),
+    ...LABELS, ...GEAR, ...bases.filter((b) => classes.includes(b.item_class)).map((b) => b.name), ...otherGear,
   ].filter((l) => l && !keys.has(l));
   modPool(id, groups, noise);
 }
@@ -217,40 +216,20 @@ modPool('gear', [[affixSection, [...new Set(allGear)]]], [
 ]);
 
 // Everything else with modifiers
-const domainPool = (id, domain, classes, section = affixSection, more = []) => {
+const domainPool = (id, domain, classes, more = []) => {
   const tagSets = classTags(classes);
   const list = mods.filter((m) => m.domain === domain && isAffix(m) && tagSets.some((tags) => canSpawn(m, tags)));
-  modPool(id, [[section, list]], [...LABELS, ...more, ...bases.filter((b) => classes.includes(b.item_class)).map((b) => b.name)]);
+  modPool(id, [[affixSection, list]], [...LABELS, ...more, ...bases.filter((b) => classes.includes(b.item_class)).map((b) => b.name)]);
 };
-domainPool('flasks', 'flask', ['LifeFlask', 'ManaFlask', 'HybridFlask', 'UtilityFlask'], affixSection, [
-  'Recovers # Life over # Seconds', 'Recovers # Mana over # Seconds', 'Lasts # Seconds', 'Consumes # of # Charges on use',
-  'Currently has # Charges', 'Right click to drink. Can only hold charges while in belt. Refills as you kill monsters.',
+domainPool('flasks', 'flask', ['LifeFlask', 'ManaFlask'], [
+  'Recovers # Life over # Seconds', 'Recovers # Mana over # Seconds', 'Consumes # of # Charges on use', 'Currently has # Charges',
+  'Right click to drink. Can only hold charges while in belt. Refill at Wells or by killing monsters.',
 ]);
-domainPool('tinctures', 'tincture', ['Tincture']);
-domainPool('abyss-jewels', 'abyss_jewel', ['AbyssJewel'], affixSection, ['Place into an Abyssal Socket on an Item or into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.', 'Abyss']);
-{
-  // Cluster jewels' weights depend on their enchantment, so this takes anything that can appear on one.
-  const jewels = mods.filter((m) => m.domain === 'jewel' && isAffix(m) && classTags(['Jewel']).some((tags) => {
-    const open = new Set([...tags, 'not_str', 'not_dex', 'not_int', 'strjewel', 'dexjewel', 'intjewel']);
-    return m.spawn_weights.some((w) => w.weight > 0 && (open.has(w.tag) || w.tag === 'default' || !/jewel_(shaper|elder)/.test(w.tag)));
-  }));
-  const where = 'Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.';
-  modPool('jewels', [[affixSection, jewels]], [...LABELS, where, 'Crimson Jewel', 'Viridian Jewel', 'Cobalt Jewel', 'Prismatic Jewel']);
-  const cluster = mods.filter((m) => m.domain === 'affliction_jewel' && isAffix(m) && m.spawn_weights.some((w) => w.weight > 0));
-  modPool('cluster-jewels', [[(m) => (/Added Passive Skill is/.test(m.text) ? 'Notables' : affixSection(m)), cluster]], [
-    ...LABELS, where, 'Small Cluster Jewel', 'Medium Cluster Jewel', 'Large Cluster Jewel', 'Adds # Passive Skills',
-    '# Added Passive Skills are Jewel Sockets', 'Added Small Passive Skills grant: # increased Damage',
-    'Place into an allocated Small, Medium or Large Jewel Socket on the Passive Skill Tree. Added passives do not interact with jewel radiuses.',
-  ]);
-}
-domainPool('contracts', 'heist_area', ['HeistContract', 'HeistBlueprint'], affixSection, [
-  'Client:', 'Heist Target:', 'Area Level: #', 'Requires Lockpicking (Level #)', 'Requires Brute Force (Level #)',
-  'Requires Perception (Level #)', 'Requires Demolition (Level #)', 'Requires Counter-Thaumaturgy (Level #)',
-  'Requires Trap Disarmament (Level #)', 'Requires Agility (Level #)', 'Requires Deception (Level #)', 'Requires Engineering (Level #)',
-  'Wings Revealed: #/#', 'Escape Routes Revealed: #/#', 'Reward Rooms Revealed: #/#', 'Item Rarity: #%', 'Monster Pack Size: #%',
+domainPool('charms', 'flask', ['UtilityFlask'], [
+  'Lasts # Seconds', 'Consumes # of # Charges on use', 'Currently has # Charges',
+  'Used automatically when condition is met. Can only hold charges while in belt. Refill at Wells or by killing monsters.',
 ]);
-domainPool('idols', 'map_relic', ['AtlasRelic'], affixSection, ['Place this item into the Idol inventory at a Map Device to affect Maps you open. Idols are not consumed when opening Maps.']);
-domainPool('charts', 'deepwater_chart', ['DeepwaterChart']);
+domainPool('jewels', 'misc', ['Jewel'], ['Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.']);
 
 // ---- Pools of names ----
 
@@ -275,33 +254,29 @@ const namePool = (id, names, rules, { groupOf, ...extra } = {}) => {
   addPool(id, options, [...LABELS.slice(0, 2), 'Rarity: Currency', 'Stack Size: #/#', 'Currency', ...shared], rules, { share: true, names: true, ...extra });
 };
 const inSpace = (namespace) => named.filter((i) => i.namespace === namespace).map((i) => i.refName);
-const beastGroup = (n) => ({ Craicic: 'The Deep', Craiceann: 'The Deep', Farric: 'The Wilds', Farrul: 'The Wilds', Fenumal: 'The Caverns', Fenumus: 'The Caverns', Saqawine: 'The Sands', Saqawal: 'The Sands' }[n.split(/[ ,]/)[0]] ?? 'Others');
-namePool('beasts', inSpace('CAPTURED_BEAST'), PARTLY, { groupOf: beastGroup });
-namePool('gems', inSpace('GEM'), PARTLY, { groupOf: (n) => (/ Support$/.test(n) ? 'Support gems' : trade.gems[n] ? 'Transfigured gems' : 'Skill gems') });
+const gemKind = new Map(named.filter((i) => i.namespace === 'GEM').map((i) => [i.refName, i.craftable?.category ?? '']));
+namePool('gems', inSpace('GEM'), PARTLY, { groupOf: (n) => (/Support/.test(gemKind.get(n)) ? 'Support gems' : /Meta/.test(gemKind.get(n)) ? 'Meta gems' : 'Skill gems') });
 
 const bulk = Object.keys(trade.tags);
 const KINDS = {
-  essences: /Essence of|^Remnant of Corruption$/, fossils: / Fossil$| Resonator$/, oils: /(?<!Tainted) Oil$/,
-  deliriums: /Delirium Orb$/, catalysts: / Catalyst$/, omens: /^Omen /, tattoos: /Tattoo /, runegrafts: /^Runegraft /, threads: / Thread$/,
+  essences: /Essence/, omens: /^Omen /, runes: /\bRune\b/, 'soul-cores': /Soul Core/, idols: /\bIdol\b/,
+  catalysts: / Catalyst$/, emotions: /\bLiquid\b/,
 };
 const taken = new Set();
 for (const [id, pattern] of Object.entries(KINDS)) {
-  const names = bulk.filter((n) => pattern.test(n));
+  const names = bulk.filter((n) => pattern.test(n) && !taken.has(n));
   names.forEach((n) => taken.add(n));
   if (!names.length) console.warn(`${id}: none found`);
   else namePool(id, names, KNOWN);
 }
-const cards = new Set(inSpace('DIVINATION_CARD'));
-namePool('cards', [...cards], PARTLY);
-namePool('currency', bulk.filter((n) => !taken.has(n) && !cards.has(n)), KNOWN);
+const uniqueNames = new Set(inSpace('UNIQUE'));
+namePool('currency', bulk.filter((n) => !taken.has(n) && !uniqueNames.has(n)), KNOWN);
 
-const out = {
-  source: `repoe-fork/repoe ${version.trim()} and ${trade.source}`, pools,
-};
+const out = { source: `repoe-fork/repoe PoE 2 ${version.trim()} and ${trade.source}`, pools };
 fs.writeFileSync('static/regex-data.json', JSON.stringify(out));
 fs.writeFileSync('static/regex-data-LICENSE.txt', `static/regex-data.json is adapted from:
 - RePoE: https://github.com/repoe-fork/repoe (licence below). The game text belongs to Grinding Gear Games.
-- Awakened PoE Trade: https://github.com/SnosMe/awakened-poe-trade (see trade-data-LICENSE.txt)
+- Exiled Exchange 2: https://github.com/Kvan7/Exiled-Exchange-2 (see trade-data-LICENSE.txt)
 
 ${licence}`);
-console.log(`PoE ${version.trim()}, ${Math.round(fs.statSync('static/regex-data.json').size / 1024)} KB`);
+console.log(`PoE 2 ${version.trim()}, ${Math.round(fs.statSync('static/regex-data.json').size / 1024)} KB`);

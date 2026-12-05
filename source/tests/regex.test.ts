@@ -79,43 +79,55 @@ test('every builder has its data, and each option can be picked', () => {
     if (target.pool) assert.ok(data.pools[target.pool], target.id);
     assert.equal(new Set(target.filters.map((f) => f.id)).size, target.filters.length, target.id);
   }
-  assert.match(data.source, /^repoe-fork\/repoe 3\.\d+/);
+  assert.match(data.source, /^repoe-fork\/repoe PoE 2 0\.\d+/);
   const boots = data.pools.boots.options.find((o) => o.key === '#% increased Movement Speed')!;
-  assert.deepEqual(boots.tiers!.slice(0, 3), [[35, 35], [30, 30], [25, 25]]);
-  assert.deepEqual(boots.tiers!.at(-1), [10, 10]); // none of the eldritch rolls
-  assert.equal(data.pools.beasts.options.length, 51);
-  assert.ok(data.pools.beasts.options.some((o) => labelOf(o) === 'Black Mórrigan'));
+  assert.deepEqual(boots.tiers, [[35, 35], [30, 30], [25, 25], [20, 20], [15, 15], [10, 10]]);
+  assert.ok(data.pools.waystones.options.length >= 25);
+  assert.ok(data.pools.tablets.options.length >= 60);
+  assert.ok(data.pools.runes.options.some((o) => labelOf(o) === 'Adept Rune'));
 });
 
-const MAP = (...mods: string[]) => ['Item Class: Maps', 'Rarity: Rare', 'Doom Cavern', 'Map (Tier 16)', '--------', 'Map Tier: 16',
-  'Atlas Drops: +87% (augmented)', 'Item Rarity: +52% (augmented)', 'Monster Pack Size: +31% (augmented)', 'More Maps: +45% (augmented)',
-  'Quality: +20% (augmented)', '--------', 'Item Level: 84', '--------', '{ Prefix Modifier "Punishing" (Tier: 1) }', ...mods].join('\r\n');
-const PHYS = 'Rare Monsters have Physical Thorns reflecting # Physical Damage';
-const ELE = 'Rare Monsters have Elemental Thorns reflecting # Elemental Damage';
+// A tier 15 waystone as PoE 2 copies it, with today's totals.
+const WAYSTONE = (...mods: string[]) => ['Item Class: Waystones', 'Rarity: Rare', 'Blood Progression', 'Waystone (Tier 15)', '--------',
+  'Revives Available: 0', 'Item Rarity: +15% (augmented)', 'Pack Size: +16% (augmented)', 'Monster Rarity: +25% (augmented)',
+  'Monster Effectiveness: +26% (augmented)', 'Waystone Drop Chance: +95% (augmented)', '--------', 'Item Level: 82', '--------',
+  '{ Prefix Modifier "Painful" (Tier: 1) }', ...mods, '--------',
+  'Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.'].join('\r\n');
+const RECOVERY = 'Players have #% less Recovery Rate of Life and Energy Shield';
+const MAX_RES = '#% maximum Player Resistances';
 
-test('map searches avoid 3.30\'s reflect modifiers, and nothing else', () => {
-  const search = one('maps', { picks: { [PHYS]: { avoid: true }, [ELE]: { avoid: true } } });
+test('waystone searches avoid bad modifiers, and nothing else', () => {
+  const search = one('waystones', { picks: { [RECOVERY]: { avoid: true }, [MAX_RES]: { avoid: true } } });
   assert.match(search, /^"![^"]+"$/);
-  assert.equal(wouldMatch(search, MAP(plain(PHYS, 800))), false);
-  assert.equal(wouldMatch(search, MAP(plain(ELE, 1500))), false);
-  assert.equal(wouldMatch(search, MAP('Monsters deal 100(90-110)% extra Physical Damage as Fire')), true);
+  assert.equal(wouldMatch(search, WAYSTONE(plain(RECOVERY, 20))), false);
+  assert.equal(wouldMatch(search, WAYSTONE('-10(-10--10)% maximum Player Resistances')), false);
+  assert.equal(wouldMatch(search, WAYSTONE('16(15-19)% increased Monster Damage')), true);
 });
 
-test('map totals and tiers', () => {
-  const map = MAP('Monsters are Hexproof');
+test('waystone totals and tiers', () => {
+  const waystone = WAYSTONE('16% increased Monster Damage');
   for (const [filters, expected] of [
-    [{ drops: '87' }, true], [{ drops: '88' }, false], [{ pack: '31' }, true], [{ pack: '32' }, false], [{ 'item-rarity': '52' }, true],
-    [{ 'item-rarity': '53' }, false], [{ maps: '45' }, true], [{ maps: '46' }, false], [{ threads: '1' }, false],
-    [{ tier: '16' }, true], [{ tier: '17' }, false], [{ tier: '1', 'tier-max': '15' }, false], [{ 'tier-max': '16' }, true],
-    [{ 'tier-max': '5' }, false], [{ quality: '20' }, true], [{ quality: '21' }, false], [{ rarity: 'rare' }, true],
-    [{ rarity: 'unique' }, false], [{ rarity: 'not-unique' }, true], [{ corrupted: 'no' }, true], [{ corrupted: 'yes' }, false],
-    [{ identified: 'yes' }, true], [{ identified: 'no' }, false],
+    [{ drops: '95' }, true], [{ drops: '96' }, false], [{ pack: '16' }, true], [{ pack: '17' }, false], [{ 'item-rarity': '15' }, true],
+    [{ 'item-rarity': '16' }, false], [{ 'monster-rarity': '25' }, true], [{ effectiveness: '27' }, false], [{ revives: '1' }, false],
+    [{ tier: '15' }, true], [{ tier: '16' }, false], [{ tier: '1', 'tier-max': '14' }, false], [{ 'tier-max': '15' }, true],
+    [{ 'tier-max': '5' }, false], [{ rarity: 'rare' }, true], [{ rarity: 'unique' }, false], [{ corrupted: 'no' }, true],
+    [{ corrupted: 'yes' }, false], [{ identified: 'yes' }, true], [{ identified: 'no' }, false],
   ] as [Record<string, string>, boolean][]) {
-    assert.equal(wouldMatch(one('maps', { filters }), map), expected, JSON.stringify(filters));
+    assert.equal(wouldMatch(one('waystones', { filters }), waystone), expected, JSON.stringify(filters));
   }
-  // A modifier's "(Tier: 1)" isn't the map's tier.
-  assert.equal(wouldMatch(one('maps', { filters: { tier: '1', 'tier-max': '1' } }), map), false);
-  assert.equal(build('maps', { filters: { tier: '16', 'tier-max': '3' } }).problems.length, 1);
+  // A modifier's "(Tier: 1)" isn't the waystone's tier.
+  assert.equal(wouldMatch(one('waystones', { filters: { tier: '1', 'tier-max': '1' } }), waystone), false);
+  assert.equal(build('waystones', { filters: { tier: '16', 'tier-max': '3' } }).problems.length, 1);
+});
+
+test('tablets can be searched by their modifiers and uses left', () => {
+  const tablet = (uses: number, ...mods: string[]) => ['Item Class: Tablet', 'Rarity: Rare', 'Eerie Writ', 'Ritual Tablet', '--------',
+    'Tablet', '--------', 'Item Level: 79', '--------', `Adds Ritual Altars to a Map (implicit)`, `${uses} uses remaining (implicit)`, '--------', ...mods].join('\r\n');
+  const xp = data.pools.tablets.options.find((o) => o.key === '#% increased Experience gain in Map')!;
+  const search = one('tablets', { picks: { [xp.key]: { min: 15 } }, filters: { uses: '5' } });
+  assert.equal(wouldMatch(search, tablet(10, '17(12-18)% increased Experience gain in Map')), true);
+  assert.equal(wouldMatch(search, tablet(10, '13% increased Experience gain in Map')), false);
+  assert.equal(wouldMatch(search, tablet(1, '17% increased Experience gain in Map')), false);
 });
 
 test('gear can need any or all of several mods, with lowest values', () => {
@@ -127,27 +139,19 @@ test('gear can need any or all of several mods, with lowest values', () => {
   assert.deepEqual([wouldMatch(any, great), wouldMatch(all, great)], [true, true]);
   const slow = boots('25%', '+85(85-99)', '+12% to Fire Resistance');
   assert.deepEqual([wouldMatch(any, slow), wouldMatch(all, slow)], [true, false]);
-  // The top of a range doesn't count as the roll, and minions' speed isn't yours.
-  const poor = `${boots('25(25-35)%', '+80(80-99)')}\nMinions have 40% increased Movement Speed`;
-  assert.equal(wouldMatch(any, poor), false);
+  // The top of a range doesn't count as the roll.
+  assert.equal(wouldMatch(any, boots('25(25-35)%', '+80(80-99)')), false);
 });
 
-test('sockets and links', () => {
-  const item = (sockets: string) => `Item Class: Body Armours\nRarity: Rare\nDoom Shelter\nVaal Regalia\nSockets: ${sockets} \nItem Level: 85`;
-  const check = (filters: Record<string, string>, yes: string[], no: string[]) => {
-    const search = one('body', { filters });
-    for (const s of yes) assert.ok(wouldMatch(search, item(s)), `${search} should find ${s}`);
-    for (const s of no) assert.ok(!wouldMatch(search, item(s)), `${search} shouldn't find ${s}`);
-  };
-  check({ links: '3' }, ['R-G-B', 'R G-B-B'], ['R-G B-B', 'R G B']);
-  check({ links: '6' }, ['R-G-B-R-R-W'], ['R-G-B-R-R W', 'R-G-B-R-R']);
-  check({ sockets: '6' }, ['R-G-B-R-R W', 'R G B R R R'], ['R-G-B-R-R']);
-  check({ colours: 'RRB' }, ['R-B-R', 'G B-R-R', 'g-r-r-b'], ['R-B R', 'R-B-B', 'R-G-R-B']);
-  assert.deepEqual(build('body', { filters: { colours: 'RXB' } }).problems, ['"Linked colours" doesn\'t work with RXB.']);
+test('sockets', () => {
+  const item = (sockets: string) => `Item Class: Body Armours\nRarity: Rare\nDoom Shelter\nSoldier Cuirass\nSockets: ${sockets} \nItem Level: 80`;
+  const search = one('body', { filters: { sockets: '2' } });
+  for (const s of ['S S', 'S S S']) assert.ok(wouldMatch(search, item(s)), s);
+  assert.ok(!wouldMatch(search, item('S')));
 });
 
 test('several names share text without finding any others', () => {
-  for (const id of ['beasts', 'essences', 'tattoos', 'cards', 'gems', 'currency']) {
+  for (const id of ['essences', 'runes', 'omens', 'soul-cores', 'gems', 'currency']) {
     const { options } = data.pools[id];
     for (const start of [0, 3]) {
       const wanted = options.filter((_, i) => i % 5 === start).slice(0, 40);
@@ -165,37 +169,37 @@ test('several names share text without finding any others', () => {
   }
 });
 
-test('avoiding many map modifiers fits in one search and leaves every other map alone', () => {
-  const { options } = data.pools.maps;
-  const avoided = options.filter((o) => /Thorns|cannot Regenerate|Leeched|less Recovery|maximum Resistances|Cursed with|less Cooldown|Non-Curse/.test(o.key));
-  assert.ok(avoided.length >= 10, String(avoided.length));
-  const search = one('maps', { picks: Object.fromEntries(avoided.map((o) => [o.key, { avoid: true }])) });
+test('avoiding many waystone modifiers fits in one search and leaves every other waystone alone', () => {
+  const { options } = data.pools.waystones.options ? data.pools.waystones : { options: [] };
+  const avoided = options.filter((o) => /less Recovery|maximum Player Resistances|Penetrates|less Cooldown|reduced Flask|Extra Damage from Critical|less effect of Curses/.test(o.key));
+  assert.ok(avoided.length >= 6, String(avoided.length));
+  const search = one('waystones', { picks: Object.fromEntries(avoided.map((o) => [o.key, { avoid: true }])) });
   assert.ok(search.length <= MAX_SEARCH, `${search.length}`);
   for (const option of options) {
-    for (const show of [plain, advanced]) assert.equal(wouldMatch(search, MAP(show(option.key))), !avoided.includes(option), option.key);
+    for (const show of [plain, advanced]) assert.equal(wouldMatch(search, WAYSTONE(show(option.key))), !avoided.includes(option), option.key);
   }
 });
 
 test('long searches are split only when any wanted pick will do', () => {
-  const picks = Object.fromEntries(data.pools.idols.options.slice(0, 60).map((o) => [o.key, {}]));
-  const any = build('idols', { picks, filters: { corrupted: 'no' } });
+  const picks = Object.fromEntries(data.pools.jewels.options.slice(0, 80).map((o) => [o.key, {}]));
+  const any = build('jewels', { picks, filters: { corrupted: 'no' } });
   assert.ok(any.searches.length > 1);
   assert.deepEqual(any.problems, []);
   assert.ok(any.searches.every((s) => s.length <= MAX_SEARCH && s.endsWith('" !corrupted')));
-  const all = build('idols', { picks, need: 'all' });
+  const all = build('jewels', { picks, need: 'all' });
   assert.equal(all.searches.length, 1);
   assert.match(all.problems[0], /characters too long/);
   assert.match(build('custom', { extra: 'x'.repeat(260) }).problems[0], /10 characters too long/);
 });
 
 test('saved searches can be read back, and bad ones are refused', () => {
-  const state = newState('maps', { need: 'all', picks: { [PHYS]: { avoid: true }, x: { min: 5 } }, filters: { tier: '16' }, extra: '"a"' });
+  const state = newState('waystones', { need: 'all', picks: { [RECOVERY]: { avoid: true }, x: { min: 5 } }, filters: { tier: '16' }, extra: '"a"' });
   assert.deepEqual(readState(saveState(state)), state);
-  for (const bad of ['', '{', '[]', 'null', '{"target":"nope"}']) assert.equal(readState(bad), undefined, bad);
-  assert.deepEqual(readState('{"target":"maps","picks":{"a":{"min":-2,"avoid":"yes"},"b":null},"filters":{"tier":5},"extra":7}'),
-    newState('maps', { picks: { a: {}, b: {} } }));
-  assert.match(build('maps', { picks: { 'An old modifier': {} } }).problems[0], /aren't in the game data any more, .*An old modifier/);
-  assert.deepEqual(buildRegex(newState('custom', { extra: ' "six link" ' })), { searches: ['"six link"'], problems: [] });
+  for (const bad of ['', '{', '[]', 'null', '{"target":"nope"}', '{"target":"maps"}']) assert.equal(readState(bad), undefined, bad);
+  assert.deepEqual(readState('{"target":"waystones","picks":{"a":{"min":-2,"avoid":"yes"},"b":null},"filters":{"tier":5},"extra":7}'),
+    newState('waystones', { picks: { a: {}, b: {} } }));
+  assert.match(build('waystones', { picks: { 'An old modifier': {} } }).problems[0], /aren't in the game data any more, .*An old modifier/);
+  assert.deepEqual(buildRegex(newState('custom', { extra: ' "two sockets" ' })), { searches: ['"two sockets"'], problems: [] });
 });
 
 test('the examples work', () => {

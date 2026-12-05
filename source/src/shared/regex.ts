@@ -1,4 +1,4 @@
-// Builds search text for PoE's stash, vendor and other search boxes. Spaces mean AND, quotes group words, ! excludes
+// Builds search text for PoE 2's stash, vendor and other search boxes. Spaces mean AND, quotes group words, ! excludes
 // and | means OR. Since 3.29, search also reads advanced descriptions, so "35% increased" can be "35(31-35)% increased".
 import { asLine, cover, type Rules } from './regex-match.ts';
 
@@ -102,39 +102,33 @@ const ITEM_LEVEL = lowest('level', 'Lowest item level', 'item level: ', '', 100)
 const QUALITY = lowest('quality', 'Lowest quality', 'quality[^:]*: \\+', '%', 100);
 const BASICS = [RARITY, CORRUPTED, IDENTIFIED, ITEM_LEVEL];
 
-/** Every order for a few linked sockets. */
-function linkOrders(colours: string): string[] {
-  if (colours.length < 2) return [colours];
-  return [...new Set([...colours].flatMap((c, i) => linkOrders(colours.slice(0, i) + colours.slice(i + 1)).map((rest) => c + rest)))];
-}
+// PoE 2 writes sockets as "Sockets: S S S".
 const SOCKETS: RegexFilter[] = [
-  choice('links', 'Linked sockets', [3, 4, 5, 6].map((n) => [String(n), n === 6 ? '6' : `${n} or more`, `"sockets: .*(-\\w){${n - 1}}"`])),
-  choice('sockets', 'Sockets', [3, 4, 5, 6].map((n) => [String(n), n === 6 ? '6' : `${n} or more`, `"sockets: (\\w[ -]){${n - 1}}\\w"`])),
-  {
-    id: 'colours', label: 'Linked colours', hint: 'RRB, in any order',
-    term: (v) => (/^[rgbw]{2,4}$/i.test(v.trim())
-      ? quote(`sockets: .*(${linkOrders(v.trim().toLowerCase()).map((o) => [...o].join('-')).join('|')})`) : undefined),
-  },
+  choice('sockets', 'Sockets', [1, 2, 3].map((n) => [String(n), n === 3 ? '3' : `${n} or more`, `"sockets: (s ){${n - 1}}s"`])),
 ];
 
-const MAP_TOTALS = [
-  lowest('drops', 'Lowest Atlas Drops', 'atlas drops: \\+', '%'), lowest('pack', 'Lowest pack size', 'pack size: \\+', '%'),
-  lowest('item-rarity', 'Lowest item rarity', 'item rarity: \\+', '%'), lowest('maps', 'Lowest more maps', 'more maps: \\+', '%'),
-  lowest('threads', 'Lowest more Threads', 'more threads: \\+', '%'), lowest('currency', 'Lowest more currency', 'more currency: \\+', '%'),
-  lowest('cards', 'Lowest more cards', 'more divination cards: \\+', '%'),
+// A waystone's totals, such as "Waystone Drop Chance: +95% (augmented)", add up its modifiers' bonuses.
+const WAYSTONE_TOTALS = [
+  lowest('drops', 'Lowest waystone drop chance', 'waystone drop chance: \\+', '%'),
+  lowest('item-rarity', 'Lowest item rarity', 'item rarity: \\+', '%'),
+  lowest('pack', 'Lowest pack size', 'pack size: \\+', '%'),
+  lowest('monster-rarity', 'Lowest monster rarity', 'monster rarity: \\+', '%'),
+  lowest('effectiveness', 'Lowest monster effectiveness', 'monster effectiveness: \\+', '%'),
+  lowest('revives', 'Lowest revives', 'revives available: ', '', 9),
 ];
-const TIERS = Array.from({ length: 17 }, (_, i): [string, string] => [String(i + 1), String(i + 1)]);
-const MAP_TIERS: RegexFilter[] = [
+const TIERS = Array.from({ length: 16 }, (_, i): [string, string] => [String(i + 1), String(i + 1)]);
+const WAYSTONE_TIERS: RegexFilter[] = [
   {
     id: 'tier', label: 'Lowest tier', choices: TIERS,
     term: (v, all) => {
-      const [min, max] = [Number(v), Number(all['tier-max'] || 17)];
-      // Modifiers have tiers too, written "(Tier: 1)", so this needs the word map.
-      return min <= max ? quote(`map \\(?tier:? (${between(min, max)})(\\)|$)`) : undefined;
+      const [min, max] = [Number(v), Number(all['tier-max'] || 16)];
+      // Modifiers have tiers too, written "(Tier: 1)", so this needs the word waystone.
+      return min <= max ? quote(`waystone \\(tier (${between(min, max)})\\)`) : undefined;
     },
   },
-  { id: 'tier-max', label: 'Highest tier', choices: TIERS, term: (v, all) => (all.tier ? '' : MAP_TIERS[0].term('1', { 'tier-max': v })) },
+  { id: 'tier-max', label: 'Highest tier', choices: TIERS, term: (v, all) => (all.tier ? '' : WAYSTONE_TIERS[0].term('1', { 'tier-max': v })) },
 ];
+const USES = choice('uses', 'Uses left', [['10', '10', '"10 uses remaining"'], ['5', '5 or more', '"([5-9]|10) uses remaining"']]);
 
 export interface RegexTarget {
   id: string; name: string;
@@ -150,40 +144,33 @@ export interface RegexTarget {
 const gear = (id: string, name: string, more: RegexFilter[] = []): RegexTarget =>
   ({ id, name, folder: 'Gear', pool: id, filters: [...BASICS, ...more] });
 const bulk = (id: string, name: string, prices: string[], note?: string): RegexTarget =>
-  ({ id, name, folder: 'Currency and cards', pool: id, filters: [], prices, note });
+  ({ id, name, folder: 'Currency and crafting', pool: id, filters: [], prices, note });
 const NAMES_ONLY = 'Toolbelt doesn\'t have all the text on these, so check the results before selling or using anything.';
 
 export const TARGETS: RegexTarget[] = [
   {
-    id: 'maps', name: 'Maps', folder: 'Maps', pool: 'maps', filters: [...MAP_TIERS, ...MAP_TOTALS, QUALITY, RARITY, CORRUPTED, IDENTIFIED],
-    note: 'Unidentified maps hide their modifiers, so Avoid can\'t rule them out. Set Identified to Yes to leave them out.',
+    id: 'waystones', name: 'Waystones', folder: 'Waystones', pool: 'waystones',
+    filters: [...WAYSTONE_TIERS, ...WAYSTONE_TOTALS, RARITY, CORRUPTED, IDENTIFIED],
+    note: 'Unidentified waystones hide their modifiers, so Avoid can\'t rule them out. Set Identified to Yes to leave them out.',
   },
-  { id: 'idols', name: 'Idols', folder: 'Maps', pool: 'idols', filters: [...BASICS] },
-  { id: 'charts', name: 'Charts', folder: 'Maps', pool: 'charts', filters: [...BASICS] },
+  { id: 'tablets', name: 'Precursor tablets', folder: 'Waystones', pool: 'tablets', filters: [USES, RARITY, CORRUPTED, IDENTIFIED] },
   { id: 'vendor', name: 'Vendors and leveling', folder: 'Vendors', pool: 'gear', filters: [...SOCKETS, ...BASICS] },
   gear('boots', 'Boots', SOCKETS), gear('gloves', 'Gloves', SOCKETS), gear('helmets', 'Helmets', SOCKETS),
-  gear('body', 'Body armour', SOCKETS), gear('shields', 'Shields', SOCKETS), gear('belts', 'Belts'), gear('rings', 'Rings'),
-  gear('amulets', 'Amulets'), gear('quivers', 'Quivers'), gear('bows', 'Bows', SOCKETS), gear('wands', 'Wands', SOCKETS),
+  gear('body', 'Body armour', SOCKETS), gear('shields', 'Shields', SOCKETS), gear('bucklers', 'Bucklers', SOCKETS),
+  gear('foci', 'Foci', SOCKETS), gear('belts', 'Belts'), gear('rings', 'Rings'), gear('amulets', 'Amulets'), gear('quivers', 'Quivers'),
+  gear('bows', 'Bows', SOCKETS), gear('crossbows', 'Crossbows', SOCKETS), gear('wands', 'Wands', SOCKETS),
+  gear('staves', 'Staves', SOCKETS), gear('sceptres', 'Sceptres', SOCKETS),
   gear('one-handed', 'One-handed weapons', SOCKETS), gear('two-handed', 'Two-handed weapons', SOCKETS),
   { id: 'jewels', name: 'Jewels', folder: 'Jewels', pool: 'jewels', filters: BASICS },
-  { id: 'abyss-jewels', name: 'Abyss jewels', folder: 'Jewels', pool: 'abyss-jewels', filters: BASICS },
-  { id: 'cluster-jewels', name: 'Cluster jewels', folder: 'Jewels', pool: 'cluster-jewels', filters: BASICS },
-  { id: 'flasks', name: 'Flasks', folder: 'Flasks', pool: 'flasks', filters: [QUALITY, ...BASICS] },
-  { id: 'tinctures', name: 'Tinctures', folder: 'Flasks', pool: 'tinctures', filters: [QUALITY, ...BASICS] },
-  { id: 'beasts', name: 'Beasts', folder: 'Beasts', pool: 'beasts', filters: [], prices: ['Beast'], note: NAMES_ONLY },
+  { id: 'flasks', name: 'Flasks', folder: 'Flasks and charms', pool: 'flasks', filters: [QUALITY, ...BASICS] },
+  { id: 'charms', name: 'Charms', folder: 'Flasks and charms', pool: 'charms', filters: [QUALITY, ...BASICS] },
   {
     id: 'gems', name: 'Gems', folder: 'Gems', pool: 'gems', note: NAMES_ONLY,
-    filters: [choice('gem-level', 'Gem level', [['20', '20 or 21', '"^level: 2[01]"'], ['21', '21', '"^level: 21"']]), QUALITY, CORRUPTED],
+    filters: [lowest('gem-level', 'Lowest gem level', '^level: ', '', 40), QUALITY, CORRUPTED],
   },
-  {
-    id: 'contracts', name: 'Contracts and blueprints', folder: 'Heist', pool: 'contracts',
-    filters: [lowest('area', 'Lowest area level', 'area level: ', '', 100), RARITY, CORRUPTED, IDENTIFIED],
-  },
-  bulk('cards', 'Divination cards', ['DivinationCard'], NAMES_ONLY), bulk('currency', 'Currency and fragments', ['Currency', 'Fragment']),
-  bulk('essences', 'Essences', ['Essence']), bulk('fossils', 'Fossils and resonators', ['Fossil', 'Resonator']),
-  bulk('oils', 'Oils', ['Oil']), bulk('deliriums', 'Delirium Orbs', ['DeliriumOrb']), bulk('catalysts', 'Catalysts', ['Currency']),
-  bulk('omens', 'Omens', ['Omen']), bulk('tattoos', 'Tattoos', ['Tattoo']), bulk('runegrafts', 'Runegrafts', ['Runegraft']),
-  bulk('threads', 'Threads', ['Thread']),
+  bulk('currency', 'Currency and fragments', ['Currency', 'Fragments']), bulk('essences', 'Essences', ['Essences']),
+  bulk('omens', 'Omens', ['Ritual']), bulk('runes', 'Runes', ['Runes']), bulk('soul-cores', 'Soul cores', ['SoulCores']),
+  bulk('idols', 'Idols', ['Idols']), bulk('catalysts', 'Catalysts', ['Breach']), bulk('emotions', 'Liquid emotions', ['Delirium']),
   { id: 'custom', name: 'Write your own', folder: 'Other', filters: [] },
 ];
 export const FOLDERS = [...new Set(TARGETS.map((t) => t.folder))];
@@ -329,15 +316,15 @@ export function wouldMatch(search: string, itemText: string): boolean {
 
 /** Examples for new users. */
 export const EXAMPLES: [path: string, state: RegexState][] = [
-  ['Maps/No reflect or no-regen', newState('maps', {
+  ['Waystones/No reduced recovery or max resistances', newState('waystones', {
     picks: {
-      'Rare Monsters have Physical Thorns reflecting # Physical Damage': { avoid: true },
-      'Rare Monsters have Elemental Thorns reflecting # Elemental Damage': { avoid: true },
-      'Players cannot Regenerate Life, Mana or Energy Shield': { avoid: true },
+      'Players have #% less Recovery Rate of Life and Energy Shield': { avoid: true },
+      '#% maximum Player Resistances': { avoid: true },
+      'Monster Damage Penetrates #% Elemental Resistances': { avoid: true },
     },
     filters: { identified: 'yes' },
   })],
-  ['Vendors/Three or more links', newState('vendor', { filters: { links: '3' } })],
-  ['Vendors/Movement speed boots', newState('boots', { picks: { '#% increased Movement Speed': { min: 15 } } })],
-  ['Gear/Six links', newState('vendor', { filters: { links: '6' } })],
+  ['Waystones/Tier 15 or higher with good drops', newState('waystones', { filters: { tier: '15', drops: '80', 'item-rarity': '20' } })],
+  ['Vendors/Two or more sockets', newState('vendor', { filters: { sockets: '2' } })],
+  ['Vendors/Movement speed boots', newState('boots', { picks: { '#% increased Movement Speed': { min: 20 } } })],
 ];

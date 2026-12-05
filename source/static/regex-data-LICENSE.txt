@@ -1,6 +1,6 @@
 static/regex-data.json is adapted from:
 - RePoE: https://github.com/repoe-fork/repoe (licence below). The game text belongs to Grinding Gear Games.
-- Awakened PoE Trade: https://github.com/SnosMe/awakened-poe-trade (see trade-data-LICENSE.txt)
+- Exiled Exchange 2: https://github.com/Kvan7/Exiled-Exchange-2 (see trade-data-LICENSE.txt)
 
 MIT License
 

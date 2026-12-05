@@ -186,54 +186,57 @@ try {
   const title = (id) => panel(`document.getElementById('${id}-name').value`);
   const choose = (button, label) => regex(`[...document.querySelectorAll('#regex-options .pick')].find((r) => r.querySelector('.label').innerText === ${JSON.stringify(label)}).querySelector('button.${button}').click()`);
   await panel(`document.querySelector('[data-tab=regex]').click()`);
-  await until(async () => (await inRegex()).includes('Beasts'), 'the search folders');
+  await until(async () => (await inRegex()).includes('Waystones'), 'the search folders');
   assert.deepEqual((await panel('window.toolbelt.getSettings()')).settings.regexes, []);
   assert.equal(savedSearch('Old search.json').extra, '"six links"');
   await until(() => panel(`document.querySelectorAll('#regex-saved li').length === 5 && [...document.querySelectorAll('#regex-saved li > button')].every((b) => b.innerText === 'Copy')`), 'the saved searches to be ready to copy');
   console.log('ok: there are folders and examples, and a search from an older version is kept');
 
-  await start('Maps');
-  await until(async () => await title('regex') === 'Maps search' && await panel(`document.querySelectorAll('#regex-options .pick').length > 100`), 'the map builder');
-  await choose('avoid', 'Rare Monsters have Physical Thorns reflecting # Physical Damage');
-  await choose('want', 'Area contains two Unique Bosses');
+  await start('Waystones');
+  await until(async () => await title('regex') === 'Waystones search' && await panel(`document.querySelectorAll('#regex-options .pick').length > 20`), 'the waystone builder');
+  await choose('avoid', 'Players have #% less Recovery Rate of Life and Energy Shield');
+  await choose('want', 'Area has patches of Shocked Ground');
   await regex(`const s = [...document.querySelectorAll('#regex-filters label')].find((l) => l.innerText.startsWith('Lowest tier')).querySelector('select'); s.value = '16'; s.dispatchEvent(new Event('change'));`);
-  await until(async () => /^"[^"!]+" "![^"]+" "map /.test(await shownSearch()), 'the finished map search');
+  await until(async () => /^"[^"!]+" "![^"]+" "waystone /.test(await shownSearch()), 'the finished waystone search');
   console.log('    ' + await shownSearch());
   await regex(`const n = document.getElementById('regex-name'); n.value = 'Juicy'; n.dispatchEvent(new Event('change'));`);
-  await until(() => savedSearch('Maps', 'Juicy.json')?.filters.tier === '16', 'the renamed search');
-  assert.deepEqual(savedSearch('Maps', 'Juicy.json').picks, {
-    'Rare Monsters have Physical Thorns reflecting # Physical Damage': { avoid: true }, 'Area contains two Unique Bosses': {} });
-  assert.equal(savedSearch('Maps', 'Maps search.json'), undefined);
+  await until(() => savedSearch('Waystones', 'Juicy.json')?.filters.tier === '16', 'the renamed search');
+  assert.deepEqual(savedSearch('Waystones', 'Juicy.json').picks, {
+    'Players have #% less Recovery Rate of Life and Energy Shield': { avoid: true }, 'Area has patches of Shocked Ground': {} });
+  assert.equal(savedSearch('Waystones', 'Waystones search.json'), undefined);
   const mapSearch = await shownSearch();
 
-  // Picking beasts while in the Maps folder still saves in Beasts. These use real poe.ninja prices.
+  // Picking runes while in the Waystones folder still saves in Currency and crafting. These use real poe.ninja prices.
   await regex(`document.getElementById('regex-new').click()`);
   await until(() => panel(`!document.getElementById('regex-empty').hidden`), 'the list of builders');
-  await start('Beasts');
-  await until(() => panel(`!document.getElementById('regex-price-row').hidden && document.querySelectorAll('#regex-options .pick .note').length > 40`), 'beast prices');
+  await start('Runes');
+  await until(() => panel(`!document.getElementById('regex-price-row').hidden && document.querySelectorAll('#regex-options .pick .note').length > 40`), 'rune prices');
   await regex(`document.getElementById('regex-worth').value = '10'; document.getElementById('regex-worth-pick').click();`);
-  await until(() => Object.keys(savedSearch('Beasts', 'Beasts search.json')?.picks ?? {}).length > 0, 'the valuable beasts');
-  const valuable = await panel(`window.toolbelt.prices('Beast').then((p) => p.rows.filter((r) => r.chaos >= 10).length)`);
-  assert.equal(Object.keys(savedSearch('Beasts', 'Beasts search.json').picks).length, valuable);
+  await until(() => Object.keys(savedSearch('Currency and crafting', 'Runes search.json')?.picks ?? {}).length > 0, 'the valuable runes');
+  // poe.ninja's rune list also has things that aren't runes, which have their own builders.
+  const runes = new Set(JSON.parse(fs.readFileSync('static/regex-data.json', 'utf8')).pools.runes.options.map((o) => o.label ?? o.key));
+  const valuable = (await panel(`window.toolbelt.prices('Runes').then((p) => p.rows.filter((r) => r.chaos >= 10).map((r) => r.name))`))
+    .filter((n) => runes.has(n)).length;
+  assert.equal(Object.keys(savedSearch('Currency and crafting', 'Runes search.json').picks).length, valuable);
   await sleep(300);
-  console.log(`    ${valuable} beasts worth 10 chaos or more: ${await shownSearch()}`);
-  await regex(`const t = document.getElementById('regex-try'); t.value = 'Rarity: Rare\\nFarric Goatman'; t.dispatchEvent(new Event('input'));`);
+  console.log(`    ${valuable} runes worth 10 ex or more: ${(await shownSearch()).slice(0, 120)}...`);
+  await regex(`const t = document.getElementById('regex-try'); t.value = 'Rarity: Currency\\nAdept Rune'; t.dispatchEvent(new Event('input'));`);
   assert.match(await panel(`document.getElementById('regex-try-answer').textContent`), /This item should/);
 
-  await pickRegex('Maps');
-  await until(async () => (await inRegex()).includes('Juicy'), 'the Maps folder');
+  await pickRegex('Waystones');
+  await until(async () => (await inRegex()).includes('Juicy'), 'the Waystones folder');
   await pickRegex('Juicy');
-  await until(async () => await title('regex') === 'Juicy' && await shownSearch() === mapSearch, 'the same map search again');
+  await until(async () => await title('regex') === 'Juicy' && await shownSearch() === mapSearch, 'the same waystone search again');
   assert.equal(await panel(`document.querySelectorAll('#regex-options .pick.want, #regex-options .pick.avoid').length`), 2);
   // Opening one doesn't change its file, and an unreadable file is left alone.
-  fs.writeFileSync(regexFile('Maps', 'Broken.json'), '{ oops');
-  await pickRegex('Maps');
+  fs.writeFileSync(regexFile('Waystones', 'Broken.json'), '{ oops');
+  await pickRegex('Waystones');
   await until(async () => (await inRegex()).includes('Broken'), 'the broken file');
   await pickRegex('Broken');
   await until(() => panel(`document.getElementById('regex-results').innerText.includes("can't read this saved search")`), 'the warning');
   await pickRegex('Juicy');
   await until(async () => await title('regex') === 'Juicy', 'the good search');
-  assert.equal(fs.readFileSync(regexFile('Maps', 'Broken.json'), 'utf8'), '{ oops');
+  assert.equal(fs.readFileSync(regexFile('Waystones', 'Broken.json'), 'utf8'), '{ oops');
   console.log('ok: searches can be built, saved, renamed, priced, tried and opened again');
 
   // Deleting isn't tested here, because it would use the real Recycle Bin. The unit tests cover it.
