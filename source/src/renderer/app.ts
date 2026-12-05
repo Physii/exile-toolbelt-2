@@ -1,5 +1,6 @@
 import { isStackable, wikiSearch } from '../shared/item.ts';
 import { convert, priceNote, ratio } from '../shared/exchange.ts';
+import { byValue, type Checked } from '../shared/session.ts';
 import { searchQuery, searchUrl } from '../shared/search.ts';
 import { customId, isWebUrl, TOOLS } from '../shared/tools.ts';
 import type {
@@ -736,6 +737,28 @@ function heatmap(list: typeof marketData.rows, divine?: number): HTMLElement[] {
   ];
 }
 
+/** The Price check tab's list of what was checked in game, most valuable first, with notes to list each. */
+function setupSession() {
+  const render = (list: Checked[]) => {
+    $('session-box').hidden = !list.length;
+    const total = list.reduce((sum, c) => sum + c.each * c.stack, 0);
+    const divine = list.find((c) => c.divine)?.divine;
+    $('session-title').textContent = `Checked this session: ${list.length}, worth ${priceText(total, divine)}`;
+    $('session-list').replaceChildren(...byValue(list).map((c) => {
+      const note = priceNote(c.each, c.divine);
+      const copy = el('button', { class: 'plain', title: note ? `Copy ${note}` : undefined }, 'Copy note');
+      copy.addEventListener('click', () => { if (note) void api.copy(note).then(() => { copy.textContent = 'Copied'; }); });
+      return el('li', { class: `r-${c.rarity.toLowerCase()}` },
+        el('span', { class: 'session-name' }, c.name, c.stack > 1 ? el('span', { class: 'note' }, ` ×${c.stack.toLocaleString('en-US')}`) : undefined),
+        el('span', {}, c.stack > 1 ? `${priceText(c.each * c.stack, c.divine)} (${priceText(c.each, c.divine)} each)` : priceText(c.each, c.divine)),
+        note ? copy : el('span'));
+    }));
+  };
+  $('session-clear').addEventListener('click', () => void api.clearChecked());
+  api.onChecked(render);
+  void api.getChecked().then(render);
+}
+
 function setupMarket() {
   $('search').addEventListener('input', () => renderMarket());
   $('low').addEventListener('change', () => renderMarket());
@@ -979,6 +1002,7 @@ async function start() {
   api.onShowTab(showTab);
   setupTools();
   setupCheck();
+  setupSession();
   refresh.regex = setupRegex();
   refresh.notes = setupNotes();
   refresh.leveling = setupLeveling(() => settings, async (patch) => {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  applyLog, areaName, clock, emptyLeveling, logCandidates, nextAreas, readLogLine, steamLibraries, type AreaData, type LogEvent,
+  actAreas, applyLog, areaName, clock, emptyLeveling, logCandidates, mappingSession, nextAreas, readLogLine, steamLibraries, type AreaData, type LogEvent,
 } from '../src/shared/client-log.ts';
 
 const data = JSON.parse(fs.readFileSync('static/areas.json', 'utf8')) as AreaData;
@@ -12,9 +12,9 @@ const area = (time: string, id: string, level = 1): LogEvent => ({ kind: 'area',
 test('reads area and level lines from both kinds of log line', () => {
   // Real lines from a PoE 2 Client.txt. Older lines don't have the two numbers after the time.
   assert.deepEqual(readLogLine('2025/02/01 21:24:20 [DEBUG Client 8316] Generating level 60 area "HideoutCanal" with seed 1'),
-    { kind: 'area', at: new Date(2025, 1, 1, 21, 24, 20).getTime(), id: 'HideoutCanal', level: 60 });
+    { kind: 'area', at: new Date(2025, 1, 1, 21, 24, 20).getTime(), id: 'HideoutCanal', level: 60, seed: 1 });
   assert.deepEqual(readLogLine('2026/06/07 17:42:21 1226542984 2caa233f [DEBUG Client 36884] Generating level 73 area "MapSinkhole" with seed 348342956'),
-    { kind: 'area', at: new Date(2026, 5, 7, 17, 42, 21).getTime(), id: 'MapSinkhole', level: 73 });
+    { kind: 'area', at: new Date(2026, 5, 7, 17, 42, 21).getTime(), id: 'MapSinkhole', level: 73, seed: 348342956 });
   assert.deepEqual(readLogLine('2025/04/04 21:47:06 1056111625 3ef23365 [INFO Client 12032] : HuntingForTheCleet (Huntress) is now level 2'),
     { kind: 'level', at: new Date(2025, 3, 4, 21, 47, 6).getTime(), name: 'HuntingForTheCleet', className: 'Huntress', level: 2 });
   for (const line of ['', 'hello', '2025/02/01 21:23:54 [DEBUG Client 8316] [SCENE] Height Map Texture: 525 x 3000',
@@ -64,4 +64,39 @@ test('finds the log in the standalone install or any Steam library', () => {
     'C:\\Program Files (x86)\\Grinding Gear Games\\Path of Exile 2\\logs\\Client.txt',
     'E:\\Steam\\steamapps\\common\\Path of Exile 2\\logs\\Client.txt',
   ]);
+});
+
+test('counts map runs: the same map and seed after a hideout trip is one run', () => {
+  const map = (time: string, id: string, seed: number, level = 79): LogEvent => ({ kind: 'area', at: at(time), id, level, seed });
+  let s = applyLog(emptyLeveling(), [map('20:00:00', 'MapSinkhole', 1), area('20:04:00', 'HideoutCanal', 65), map('20:05:00', 'MapSinkhole', 1),
+    area('20:06:00', 'HideoutCanal', 65), map('20:07:00', 'MapBloomingField', 2), map('20:12:00', 'MapSinkhole', 3)], data);
+  assert.deepEqual(s.maps?.map((m) => [m.id, m.seed]), [['MapSinkhole', 1], ['MapBloomingField', 2], ['MapSinkhole', 3]]);
+  // Maps don't count as campaign areas.
+  assert.equal(s.visited?.MapSinkhole, undefined);
+  const session = mappingSession(s.maps, at('20:15:00'))!;
+  assert.deepEqual([session.count, session.active, session.average], [3, true, 6 * 60_000]); // 7 and 5 minutes
+  assert.equal(Math.round(session.perHour!), 12); // 3 maps in 15 minutes
+  assert.deepEqual(session.runs.map((r) => r.took), [3 * 60_000, 5 * 60_000, 7 * 60_000]);
+  // A long break starts a new session.
+  s = applyLog(s, [map('23:00:00', 'MapSinkhole', 9)], data);
+  assert.equal(mappingSession(s.maps, at('23:01:00'))!.count, 1);
+  assert.equal(mappingSession([], at('23:01:00')), undefined);
+});
+
+test('the act checklist knows which areas this character has been to', () => {
+  let s = applyLog(emptyLeveling(), [area('20:00:00', 'G1_1'), area('20:05:00', 'G1_town', 15), area('20:10:00', 'G1_2', 2)], data);
+  assert.deepEqual(Object.keys(s.visited!).sort(), ['G1_1', 'G1_2', 'G1_town']);
+  const act1 = actAreas(1, data);
+  assert.equal(act1[0].area.name, 'The Riverbank');
+  assert.ok(act1.every((a) => !a.area.town));
+  assert.ok(act1.some((a) => a.area.name === 'Ogham Manor'));
+  // A new character starts a new checklist.
+  s = applyLog(s, [{ kind: 'level', at: at('21:00:00'), name: 'Pear', className: 'Shadow', level: 1 }, area('21:01:00', 'G1_1')], data);
+  assert.deepEqual(Object.keys(s.visited!), ['G1_1']);
+});
+
+test('reading the same map line twice counts it once', () => {
+  const map: LogEvent = { kind: 'area', at: at('20:00:00'), id: 'MapSinkhole', level: 79, seed: 5 };
+  const s = applyLog(applyLog(emptyLeveling(), [map], data), [map, { ...map, at: at('20:09:00') }], data);
+  assert.equal(s.maps?.length, 1);
 });

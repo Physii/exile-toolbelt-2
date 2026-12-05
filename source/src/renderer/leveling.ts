@@ -1,6 +1,7 @@
 // The Leveling tab, and the strip shown over the game. Both follow what the log says (src/main/leveling.ts).
-import { areaName, clock, isHideout, nextAreas, type AreaData, type Leveling } from '../shared/client-log.ts';
-import type { LevelingState } from '../shared/types.ts';
+import { actAreas, areaName, clock, isHideout, isMap, mappingSession, nextAreas, type AreaData, type Leveling } from '../shared/client-log.ts';
+import type { LevelingState, Settings } from '../shared/types.ts';
+import { priceText } from './dom.ts';
 import { $, api, el, errorText } from './dom.ts';
 
 /** "Act 1", "Interlude" or "Endgame". */
@@ -53,6 +54,29 @@ export function setupLeveling(getSettings: () => { clientLog: string; showStrip:
     const next = id ? nextAreas(id, data) : [];
     $('lev-next-box').hidden = !next.length;
     $('lev-next').replaceChildren(...next.map(({ area: a }) => el('li', {}, a.name, el('span', { class: 'note' }, ` ${a.town ? 'town' : `level ${a.level}`}`))));
+
+    // Every area in this act, ticked once this character has been there. Bosses are marked.
+    const act = area && id && !isHideout(id) && area.act < 10 ? area.act : undefined;
+    $('lev-act-box').hidden = !act;
+    if (act) {
+      const visited = l.visited ?? {};
+      const list = actAreas(act, data);
+      const done = list.filter((a) => visited[a.id]).length;
+      $('lev-act-title').textContent = `${actName(act)}: ${done} of ${list.length} areas`;
+      $('lev-act').replaceChildren(...list.map(({ id: aid, area: a }) => el('li', { class: [visited[aid] ? 'done' : '', aid === id ? 'here' : ''].join(' ').trim() || undefined },
+        el('span', { class: 'tick', attrs: { 'aria-label': visited[aid] ? 'been there' : 'not yet' } }, visited[aid] ? '✓' : ''),
+        a.name, el('span', { class: 'note' }, ` level ${a.level}${a.boss ? ' · boss' : ''}${a.waypoint ? ' · waypoint' : ''}`))));
+    }
+
+    // Mapping: this session's maps, how fast, and each one's time.
+    const session = mappingSession(l.maps, Date.now());
+    $('lev-maps-box').hidden = !session;
+    if (session) {
+      $('lev-maps-sum').textContent = [`${session.count} map${session.count === 1 ? '' : 's'} ${session.active ? 'this session' : 'last session'}`,
+        session.perHour && `${session.perHour.toFixed(1)} an hour`, session.average && `${clock(session.average)} each`].filter(Boolean).join(' · ');
+      $('lev-maps').replaceChildren(...session.runs.slice(0, 8).map((m) => el('li', {}, areaName(m.id, data),
+        el('span', { class: 'note' }, ` level ${m.level}${m.took ? ` · ${clock(m.took)}` : ''}`))));
+    }
 
     // Your note for this area. Don't replace what's being typed.
     $('lev-note-box').hidden = !id;
@@ -119,6 +143,25 @@ export function setupStrip() {
   box.hidden = false;
   let data: AreaData = { source: '', areas: {} };
   let state: LevelingState | undefined;
+  let prices: string[] = [];
+  // While mapping or in the hideout: the Divine rate and up to three watchlist prices, refreshed every five minutes.
+  const loadPrices = async () => {
+    try {
+      const { settings } = await api.getSettings() as { settings: Settings };
+      const watched = settings.watchlist.slice(0, 3);
+      const lists = new Map<string, Awaited<ReturnType<typeof api.prices>>>();
+      for (const type of new Set(['Currency', ...watched.map((w) => w.type)])) lists.set(type, await api.prices(type));
+      const divine = lists.get('Currency')?.divineInChaos;
+      prices = [
+        ...(divine ? [`1 div = ${Math.round(divine)} ex`] : []),
+        ...watched.flatMap((w) => {
+          const row = lists.get(w.type)?.rows.find((r) => r.name === w.name && (r.detail ?? '') === (w.detail ?? ''));
+          return row ? [`${w.name} ${priceText(row.chaos, divine)}`] : [];
+        }),
+      ];
+      render();
+    } catch { /* prices are a bonus here */ }
+  };
   const render = () => {
     const l = state?.leveling;
     if (!l?.area) {
@@ -134,9 +177,13 @@ export function setupStrip() {
         el('span', {}, `${area ? `${actName(area.act)} · ` : ''}level ${l.area.level}`),
         l.character ? el('span', {}, `you ${l.character.level}`) : undefined,
         run ? el('span', { class: 'strip-clock' }, clock(run.total)) : undefined),
-      first ? el('div', { class: 'strip-note' }, first) : undefined].filter((n) => !!n) as HTMLDivElement[]);
+      first ? el('div', { class: 'strip-note' }, first) : undefined,
+      prices.length && (isMap(l.area.id, data) || isHideout(l.area.id)) ? el('div', { class: 'strip-note strip-prices' }, prices.join(' · ')) : undefined,
+    ].filter((n) => !!n) as HTMLDivElement[]);
   };
   api.onLeveling((s) => { state = s; render(); });
   void Promise.all([api.areaData(), api.getLeveling()]).then(([areas, s]) => { data = areas; state = s; render(); });
   setInterval(() => { if (state?.leveling.run) render(); }, 1000);
+  void loadPrices();
+  setInterval(() => void loadPrices(), 5 * 60 * 1000);
 }

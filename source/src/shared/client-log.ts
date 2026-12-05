@@ -8,11 +8,11 @@ export interface Area { name: string; act: number; level: number; town?: boolean
 export interface AreaData { source: string; areas: Record<string, Area> }
 
 export type LogEvent =
-  | { kind: 'area'; at: number; id: string; level: number }
+  | { kind: 'area'; at: number; id: string; level: number; seed?: number }
   | { kind: 'level'; at: number; name: string; className: string; level: number };
 
 const TIME = /^(\d{4})\/(\d\d)\/(\d\d) (\d\d):(\d\d):(\d\d) /;
-const AREA = /Generating level (\d+) area "([^"]+)"/;
+const AREA = /Generating level (\d+) area "([^"]+)"(?: with seed (\d+))?/;
 const LEVEL = /\] : (.+) \(([^)]+)\) is now level (\d+)\s*$/;
 
 /** One line of the log, or undefined if it's about something else. Times are the computer's local time. */
@@ -21,7 +21,7 @@ export function readLogLine(line: string): LogEvent | undefined {
   if (!t) return undefined;
   const at = new Date(+t[1], +t[2] - 1, +t[3], +t[4], +t[5], +t[6]).getTime();
   const area = AREA.exec(line);
-  if (area) return { kind: 'area', at, id: area[2], level: Number(area[1]) };
+  if (area) return { kind: 'area', at, id: area[2], level: Number(area[1]), ...(area[3] && { seed: Number(area[3]) }) };
   const level = LEVEL.exec(line);
   if (level) return { kind: 'level', at, name: level[1], className: level[2], level: Number(level[3]) };
   return undefined;
@@ -36,25 +36,34 @@ export interface Run {
   /** When the last act was finished, if it has been. */
   end?: number;
 }
+/** One map, from entering it until the next map. Coming back to the same map (same seed) is the same run. */
+export interface MapRun { id: string; level: number; seed?: number; at: number }
 export interface Leveling {
   area?: { id: string; level: number; at: number };
   character?: { name: string; className: string; level: number };
   /** Newest first. */
   recent: Visit[];
   run?: Run;
+  /** Campaign areas this run has been to, with when it first did. */
+  visited?: Record<string, number>;
+  /** Maps run, newest last. */
+  maps?: MapRun[];
 }
 
-export const emptyLeveling = (): Leveling => ({ recent: [] });
+export const emptyLeveling = (): Leveling => ({ recent: [], visited: {}, maps: [] });
 
 /** The first area of the campaign. Entering it at level 1 starts a run. */
 export const FIRST_AREA = 'G1_1';
 const isCampaign = (area?: Area) => !!area && area.act >= 1 && area.act < 10;
 /** Hideouts and maps aren't part of a run. */
 export const isHideout = (id: string) => /^Hideout/.test(id);
+/** An endgame map, rather than a town, hideout or the campaign. */
+export const isMap = (id: string, data: AreaData) => !isHideout(id) && !data.areas[id]?.town
+  && (/^Map/.test(id) || data.areas[id]?.act === 10);
 
 /** Applies some new lines of the log. */
 export function applyLog(state: Leveling, events: LogEvent[], data: AreaData): Leveling {
-  let next: Leveling = { ...state, recent: [...state.recent] };
+  let next: Leveling = { ...state, recent: [...state.recent], visited: { ...state.visited }, maps: [...(state.maps ?? [])] };
   for (const e of events) {
     if (e.kind === 'level') {
       next.character = { name: e.name, className: e.className, level: e.level };
@@ -63,11 +72,18 @@ export function applyLog(state: Leveling, events: LogEvent[], data: AreaData): L
     next.area = { id: e.id, level: e.level, at: e.at };
     if (next.recent[0]?.id !== e.id) next.recent = [{ id: e.id, at: e.at }, ...next.recent].slice(0, 12);
     const area = data.areas[e.id];
-    // A new character's first step into the campaign starts the clock.
-    if (e.id === FIRST_AREA && (!next.run || (next.character?.level ?? 1) <= 2)) {
-      next = { ...next, run: { start: e.at, splits: [] } };
+    if (isMap(e.id, data)) {
+      // A map is one instance: its area and seed. Coming back to it, or reading the line again, isn't a new map.
+      const same = e.seed !== undefined && next.maps!.slice(-20).some((m) => m.id === e.id && m.seed === e.seed);
+      if (!same) next.maps = [...next.maps!, { id: e.id, level: e.level, seed: e.seed, at: e.at }].slice(-300);
       continue;
     }
+    // A new character's first step into the campaign starts the clock, and a new checklist.
+    if (e.id === FIRST_AREA && (!next.run || (next.character?.level ?? 1) <= 2)) {
+      next = { ...next, run: { start: e.at, splits: [] }, visited: { [e.id]: e.at } };
+      continue;
+    }
+    if (isCampaign(area) && !next.visited![e.id]) next.visited![e.id] = e.at;
     const run = next.run;
     if (!run || run.end || !isCampaign(area)) continue;
     const reached = Math.max(1, ...run.splits.map((s) => s.act));
@@ -106,4 +122,34 @@ export function logCandidates(steamLibraries: string[]): string[] {
 /** The library folders in Steam's libraryfolders.vdf. */
 export function steamLibraries(vdf: string): string[] {
   return [...vdf.matchAll(/"path"\s+"([^"]+)"/g)].map((m) => m[1].replace(/\\\\/g, '\\'));
+}
+
+/** Maps with less than this between them are one session. */
+const SESSION_GAP = 30 * 60 * 1000;
+
+/** The latest mapping session: how many maps, how fast, and each map's time. */
+export function mappingSession(maps: MapRun[] = [], now: number) {
+  if (!maps.length) return undefined;
+  let first = maps.length - 1;
+  while (first > 0 && maps[first].at - maps[first - 1].at < SESSION_GAP) first--;
+  const runs = maps.slice(first);
+  const last = runs.at(-1)!;
+  const active = now - last.at < SESSION_GAP;
+  // Each map lasts until the next one starts. The last one is still going if the session is.
+  const took = runs.map((m, i) => (runs[i + 1] ? runs[i + 1].at - m.at : active ? now - m.at : undefined));
+  const finished = took.slice(0, -1) as number[];
+  const average = finished.length ? finished.reduce((a, b) => a + b, 0) / finished.length : undefined;
+  const span = (active ? now : last.at + (average ?? 0)) - runs[0].at;
+  return {
+    start: runs[0].at, active, count: runs.length, average,
+    perHour: span > 60_000 ? (runs.length / span) * 3_600_000 : undefined,
+    runs: runs.map((m, i) => ({ ...m, took: took[i] })).reverse(),
+  };
+}
+
+/** Every campaign area in an act, in the order the data lists them. */
+export function actAreas(act: number, data: AreaData): { id: string; area: Area }[] {
+  return Object.entries(data.areas)
+    .filter(([id, a]) => a.act === act && !a.town && /^G\d/.test(id) && !/WorldMap|_ship$/.test(id))
+    .map(([id, area]) => ({ id, area }));
 }

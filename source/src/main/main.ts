@@ -23,6 +23,7 @@ import { catalog, checkItem, prices, resolveLeague } from './market.ts';
 import { createLibrary, type LibraryOptions } from './library.ts';
 import { createLeveling } from './leveling.ts';
 import type { AreaData } from '../shared/client-log.ts';
+import { addChecked, type Checked } from '../shared/session.ts';
 import { loadSettings, saveSettings } from './store.ts';
 import { createTools } from './tools.ts';
 import { createUpdates, notify } from './updates.ts';
@@ -44,6 +45,8 @@ let settings = loadSettings();
 let failedHotkeys: string[] = [];
 let currentLeague = '';
 let checkId = 0;
+/** Items price-checked since Toolbelt started. */
+let checked: Checked[] = [];
 let lastChecked = '';
 
 // ---- Windows ----
@@ -253,6 +256,11 @@ async function priceCheck() {
     const hasPrice = result.exact.length > 0 || result.other.length > 0;
     const message = search && result.league && !hasPrice ? undefined : result.message;
     openPopup({ ...result, id, search, message }, anchor);
+    const next = addChecked(checked, result, Date.now());
+    if (next !== checked) {
+      checked = next;
+      panel.webContents.send('checked', checked);
+    }
   });
 }
 
@@ -335,7 +343,7 @@ const state = (): SettingsState => ({ settings, failedHotkeys });
 function registerIpc() {
   const handle = (channel: string, fn: (e: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown) => {
     ipcMain.handle(channel, (e, ...args) => {
-      const fromStrip = e.sender === strip?.webContents && ['get-leveling', 'area-data'].includes(channel);
+      const fromStrip = e.sender === strip?.webContents && ['get-leveling', 'area-data', 'get-settings', 'prices'].includes(channel);
       if (e.sender !== panel.webContents && e.sender !== popup.webContents && !fromStrip) throw new Error('Not allowed');
       return fn(e, ...args);
     });
@@ -449,6 +457,11 @@ function registerIpc() {
     leveling.run(action);
   });
   handle('find-log', () => leveling.start());
+  handle('get-checked', () => checked);
+  handle('clear-checked', () => {
+    checked = [];
+    panel.webContents.send('checked', checked);
+  });
   handle('get-update', () => updates.get());
   handle('check-update', () => updates.check());
   handle('download-update', () => updates.download());

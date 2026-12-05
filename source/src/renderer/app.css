@@ -406,3 +406,20 @@ html.strip-page, html.strip-page body { background: transparent; }
 .calc-row select { min-width: 200px; }
 .calc-out { display: flex; flex-direction: column; gap: 6px; }
 .calc-result { font: 500 28px/1.2 var(--title); }
+.lev-act li { display: flex; gap: 6px; align-items: baseline; }
+.lev-act .tick { width: 14px; flex: none; color: var(--accent); }
+.lev-act li:not(.done) { color: var(--muted); }
+.lev-act li.here { color: var(--ink); font-weight: 500; }
+.strip-prices { color: var(--muted); }
+
+/* ---- Checked this session ---- */
+
+#session-box { margin-top: 22px; display: flex; flex-direction: column; gap: 6px; }
+.session-head { display: flex; justify-content: space-between; align-items: baseline; }
+.session-list { margin: 0; padding: 0; list-style: none; }
+.session-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: baseline; padding: 3px 0; }
+.session-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-list li.r-unique .session-name { color: var(--unique); }
+.session-list li.r-rare .session-name { color: var(--rare); }
+.session-list li.r-currency .session-name { color: var(--currency); }
+.session-list li.r-gem .session-name { color: var(--gem); }

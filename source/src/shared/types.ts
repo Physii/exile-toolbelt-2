@@ -1,4 +1,5 @@
 import type { AreaData, Leveling } from './client-log.ts';
+import type { Checked } from './session.ts';
 import type { RegexData } from './regex.ts';
 
 export interface Category { type: string; label: string; group: string; source: 'exchange' | 'stash' }
@@ -194,6 +195,9 @@ export interface Api {
   levelingRun(action: 'start' | 'reset' | 'finish'): Promise<void>;
   findLog(): Promise<void>;
   onLeveling(cb: (state: LevelingState) => void): void;
+  getChecked(): Promise<Checked[]>;
+  clearChecked(): Promise<void>;
+  onChecked(cb: (list: Checked[]) => void): void;
   getUpdate(): Promise<UpdateState>;
   checkUpdate(): Promise<UpdateState>;
   downloadUpdate(): Promise<UpdateState>;

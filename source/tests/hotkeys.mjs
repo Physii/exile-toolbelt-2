@@ -223,6 +223,12 @@ try {
     .some((t) => t.url.endsWith('/wiki/Chaos_Orb')), 'the wiki page', 20000);
   console.log('ok: F6 opens the item\'s wiki page');
 
+  // Everything priced by a key press is listed in the Price check tab, most valuable first.
+  const session = await panel.run(`[...document.querySelectorAll('#session-list li .session-name')].map((n) => n.innerText)`);
+  assert.ok(session.length >= 3 && session.some((n) => n.startsWith('Orb of Alchemy')) && session.some((n) => n.startsWith('Divine Orb')), session.join(' / '));
+  assert.match(await panel.run(`document.getElementById('session-title').innerText`), /^Checked this session: \d+, worth /);
+  console.log(`ok: the session list has what was checked: ${session.join(', ')}`);
+
   // Going back to the game leaves the panel open, unless "Hide Toolbelt when you click outside it" is on.
   const E = 0x45; // Alt+Q belongs to PoE 1 Toolbelt, which may be running
   const panelShown = async () => (await panel.run('document.visibilityState')) === 'visible';

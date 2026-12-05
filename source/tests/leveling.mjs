@@ -33,7 +33,7 @@ async function connect(match) {
 
 const stamp = (d) => `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')} ${d.toTimeString().slice(0, 8)}`;
 const line = (minutesAgo, text) => `${stamp(new Date(Date.now() - minutesAgo * 60000))} 1056111625 3ef23365 ${text}\r\n`;
-const enter = (minutesAgo, id, level) => line(minutesAgo, `[DEBUG Client 12032] Generating level ${level} area "${id}" with seed 2913`);
+const enter = (minutesAgo, id, level, seed = 2913) => line(minutesAgo, `[DEBUG Client 12032] Generating level ${level} area "${id}" with seed ${seed}`);
 const levelUp = (minutesAgo, level) => line(minutesAgo, `[INFO Client 12032] : Kiwi (Huntress) is now level ${level}`);
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'toolbelt-leveling-'));
@@ -79,12 +79,33 @@ try {
   await until(() => JSON.parse(fs.readFileSync(path.join(profile, 'settings.json'), 'utf8')).showStrip === true, 'the setting to save');
   console.log('ok: the strip setting is saved');
 
+  // The act checklist: this character has been to one Act 2 area so far.
+  assert.match(await text('lev-act-title'), /^Act 2: 1 of \d+ areas$/);
+  assert.match(await panel.run(`document.querySelector('#lev-act li.here').innerText`), /Vastiri Outskirts/);
+  console.log(`ok: the act checklist: ${await text('lev-act-title')}`);
+
+  // Mapping: two maps with a hideout trip in the first, then the hideout.
+  fs.appendFileSync(log, enter(0, 'MapSinkhole', 79, 11) + enter(0, 'HideoutCanal', 65, 1) + enter(0, 'MapSinkhole', 79, 11)
+    + enter(0, 'MapBloomingField', 80, 12) + enter(0, 'HideoutCanal', 65, 1));
+  await until(async () => /^2 maps this session/.test(await text('lev-maps-sum')), 'the mapping session');
+  assert.match(await text('lev-maps'), /Blooming Field.*level 80[\s\S]*Sinkhole.*level 79/);
+  console.log(`ok: maps are counted, with a hideout trip in the same map: ${await text('lev-maps-sum')}`);
+
+  // In the hideout, the strip also shows prices.
+  await until(async () => /1 div = \d+ ex/.test(await strip.run(`document.getElementById('strip').innerText`)), 'prices on the strip', 30000);
+  console.log(`ok: the strip shows prices while mapping: ${(await strip.run(`document.querySelector('.strip-prices').innerText`))}`);
+
   // A wrong path says what to do.
   await panel.run(`(() => { document.getElementById('lev-path').value = 'C:\\\\nowhere\\\\Client.txt'; document.getElementById('lev-path-form').requestSubmit(); })()`);
   await until(async () => /There's no file at that path/.test(await text('lev-log')), 'the warning');
   console.log('ok: a wrong path says what to do');
   await panel.run(`(() => { document.getElementById('lev-path').value = ${JSON.stringify(log)}; document.getElementById('lev-path-form').requestSubmit(); })()`);
   await until(async () => /Following/.test(await text('lev-log')), 'the log again');
+  // Reading the log again doesn't count anything twice, and the hideout has no act checklist.
+  await sleep(1500);
+  assert.match(await text('lev-maps-sum'), /^2 maps this session/);
+  assert.equal(await panel.run(`document.getElementById('lev-act-box').hidden`), true);
+  console.log('ok: reading the log again counts nothing twice');
 
   const shot = await panel.send('Page.captureScreenshot', { format: 'png' });
   fs.mkdirSync('tests/shots', { recursive: true });

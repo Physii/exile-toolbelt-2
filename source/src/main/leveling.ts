@@ -31,8 +31,10 @@ export function createLeveling(options: {
   const save = () => fs.promises.writeFile(options.dataFile, JSON.stringify(saved)).catch((err) => console.error(err));
   const publish = () => options.send(state());
 
+  /** Reading the end of the log again at start only takes lines after the last one used, so nothing counts twice. */
+  let catchingUp = false;
   function apply(lines: string[]) {
-    const events = lines.map(readLogLine).filter((e): e is LogEvent => !!e && e.at >= saved.lastAt);
+    const events = lines.map(readLogLine).filter((e): e is LogEvent => !!e && (catchingUp ? e.at > saved.lastAt : true));
     if (!events.length) return false;
     saved = { ...saved, leveling: applyLog(saved.leveling, events, options.areas()), lastAt: events.at(-1)!.at };
     return true;
@@ -96,7 +98,9 @@ export function createLeveling(options: {
     problem = undefined;
     const { size } = await fs.promises.stat(logPath);
     offset = Math.max(0, size - TAIL); // the end is enough to know where you are
+    catchingUp = true;
     await poll();
+    catchingUp = false;
     partial = '';
     publish();
     timer = setInterval(() => void poll(), 1000);
