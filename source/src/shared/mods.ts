@@ -10,12 +10,8 @@ export interface TradeData {
   stats: (Stat | StatGroup)[];
   /** Base type to category, such as "Vaal Regalia" to "Body Armour". */
   bases: Record<string, string>;
-  /** Transfigured gem to its variant code and normal gem. */
-  gems: Record<string, [variant: string, gem: string]>;
   /** Items sold in bulk to their trade tags, such as "Divine Orb" to "divine". */
   tags: Record<string, string>;
-  /** Beasts that can be captured, such as "Vivid Vulture". */
-  beasts: string[];
   /** Base type to every unique on it, as [name, art]. */
   uniques: Record<string, [name: string, icon: string][]>;
 }

@@ -14,15 +14,11 @@ export interface Prices { rows: Row[]; divineInChaos?: number; fetchedAt: number
 
 export interface Item {
   itemClass: string; rarity: string; name: string; baseType: string;
-  itemLevel?: number; links: number; gemLevel?: number; quality: number; stack: number;
+  itemLevel?: number; sockets: number; gemLevel?: number; quality: number; stack: number;
   corrupted: boolean; identified: boolean;
-  /** For captured beasts: the kind of beast, such as "Vivid Vulture". Its name is random. */
-  beast?: string;
-  /** For Viscera (Wickerman parts): where it goes, and its lines with # for numbers. */
-  viscera?: { slot?: 'head' | 'body' | 'arm' | 'leg'; lines: string[] };
 }
 
-/** One thing to search for: a mod, a defence, or an on/off chip such as "6 links". */
+/** One thing to search for: a mod, a defence, or an on/off chip such as "Corrupted". */
 export interface Filter {
   label: string; tags: string[]; on: boolean;
   tier?: number;
@@ -76,7 +72,7 @@ export interface CheckResult {
   item?: Item;
   /** Prices that match this exact item. */
   exact: Row[];
-  /** Same item but another variant (links, gem level, roll). */
+  /** Same item but another version (base, roll). */
   other: Row[];
   divineInChaos?: number;
   tradeUrl?: string;

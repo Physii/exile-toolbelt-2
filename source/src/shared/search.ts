@@ -1,5 +1,5 @@
 // Turns an item into trade search filters, and the chosen filters into a search.
-import { isStackable, parseItem, TRADE, TYPE_VARIANTS } from './item.ts';
+import { isStackable, parseItem, TRADE } from './item.ts';
 import { ARMOUR, modReader, WEAPON, type Mod, type TradeData } from './mods.ts';
 import type { Filter, Item, ListingStatus, SearchForm, SearchPreset } from './types.ts';
 
@@ -13,10 +13,8 @@ const CATEGORY_IDS: Record<string, string> = {
   Warstaff: 'weapon.warstaff', Talisman: 'weapon.talisman', Wand: 'weapon.wand', Sceptre: 'weapon.sceptre', Staff: 'weapon.staff',
   Jewel: 'jewel', Flask: 'flask', Charm: 'flask.charm', Map: 'map.waystone', TowerAugment: 'map.tablet', Relic: 'sanctum.relic',
 };
-const SLOT_NAMES = { head: 'Any head', body: 'Any torso', arm: 'Any upper limb', leg: 'Any lower limb' };
 /** Their base decides what they are, so similar items must share it. */
 const BASE_MATTERS = ['Flask', 'Jewel', 'Charm', 'TowerAugment', 'Relic'];
-const INFLUENCES = ['Shaper', 'Elder', 'Crusader', 'Hunter', 'Redeemer', 'Warlord'];
 const round = (n: number) => Math.round(n * 100) / 100;
 // ---- Stats the trade site adds up for you ----
 
@@ -129,9 +127,8 @@ function modFilter(mod: Mod): Filter {
   }
   // Exactly what's on the item, or better.
   const better = stat.better * (mod.negate ? -1 : 1);
-  const exact = /^Adds \d+ Passive/.test(mod.text); // cluster jewels are priced for an exact number of passives
-  if (better >= 0 || exact) filter.min = value;
-  if (better <= 0 || exact) filter.max = value;
+  if (better >= 0) filter.min = value;
+  if (better <= 0) filter.max = value;
   return filter;
 }
 
@@ -191,49 +188,25 @@ export function searchBuilder(data: TradeData) {
   const readMods = modReader(data);
   const baseNames = Object.keys(data.bases).sort((a, b) => b.length - a.length);
 
-  function gemSearch(item: Item): SearchForm {
-    const [variant, gem] = data.gems[item.name] ?? [];
-    const filters = [chip(item.corrupted ? 'Corrupted' : 'Not corrupted', ['misc_filters', 'corrupted'], { option: String(item.corrupted) })];
-    if (item.quality) {
-      filters.unshift(chip(`${item.quality}% quality or more`, ['misc_filters', 'quality'], { min: item.quality }));
-    }
-    if (item.gemLevel) {
-      filters.unshift(chip(`Level ${item.gemLevel} or more`, ['misc_filters', 'gem_level'], { min: item.gemLevel }));
-    }
-    return { presets: [{ name: 'Gem', type: gem ?? item.name, variant, filters }], unknown: [] };
-  }
 
-  /** Viscera (Wickerman parts) list their stats after the item level. They count as implicits. */
-  function visceraSearch(item: Item, text: string): SearchForm {
-    const marked = text.replace(/\r/g, '').replace(/^\{ .*\}$/gm, '{ Implicit Modifier }')
-      .replace(/(^Item Level: \d+\n-{4,}\n)(?!\{)/m, '$1{ Implicit Modifier }\n');
-    const { mods, unknown } = readMods(marked);
-    const stats = () => merged(mods).map((mod) => ({ ...modFilter(mod), on: true }));
-    const part: SearchPreset = { name: 'This part', type: item.baseType, filters: stats() };
-    const slot = item.viscera?.slot;
-    // If a stat can't be searched, other parts could match without it, so only search for this one.
-    if (!slot || !mods.length || unknown.length) return { presets: [part], unknown };
-    const anyPart: SearchPreset = {
-      name: 'Same stats', category: `viscera.${slot}`, categoryName: SLOT_NAMES[slot], filters: stats(),
-    };
-    return { presets: [anyPart, part], unknown };
+
+  /** Gems by level and quality. In PoE 2 that's mostly lineage support gems. */
+  function gemSearch(item: Item): SearchForm {
+    const filters = [chip(item.corrupted ? 'Corrupted' : 'Not corrupted', ['misc_filters', 'corrupted'], { option: String(item.corrupted) })];
+    if (item.quality) filters.unshift(chip(`${item.quality}% quality or more`, ['type_filters', 'quality'], { min: item.quality }));
+    if (item.gemLevel) filters.unshift(chip(`Level ${item.gemLevel} or more`, ['misc_filters', 'gem_level'], { min: item.gemLevel }));
+    return { presets: [{ name: 'Gem', type: item.name, filters }], unknown: [] };
   }
 
   /** Filters for this item. Things sold in bulk have a tag instead. */
   return function buildSearch(text: string): SearchForm | undefined {
     const item = parseItem(text);
     if (!item) return undefined;
-    if (item.beast) {
-      // The kind of beast, which is usually the second name. A red beast's own name might be the kind.
-      const type = [item.beast, item.name, item.baseType].find((n) => data.beasts.includes(n)) ?? item.beast;
-      return { presets: [{ name: 'Beast', type, filters: [] }], unknown: [] };
-    }
     if ((isStackable(item) || item.rarity === 'Normal') && Object.hasOwn(data.tags, item.name)) {
       return { presets: [], unknown: [], bulk: data.tags[item.name] };
     }
     if (isStackable(item)) return undefined;
     if (item.rarity === 'Gem') return gemSearch(item);
-    if (item.viscera) return visceraSearch(item, text);
 
     // A magic item's name is its base with affixes around it.
     // Waystones keep their tier in the base, like "Waystone (Tier 14)".
@@ -244,21 +217,17 @@ export function searchBuilder(data: TradeData) {
     if (!base) return undefined;
     const category: string | undefined = data.bases[base];
     const isMap = category === 'Map';
-    const isCluster = category === 'Cluster Jewel';
     const isUnique = item.rarity === 'Unique';
-    const ofBase = { type: base, ...(Object.hasOwn(TYPE_VARIANTS, base) && { variant: TYPE_VARIANTS[base] }) };
+    const ofBase = { type: base };
     const lines = text.replace(/\r/g, '').split('\n').map((l) => l.trim());
 
     // Each preset gets its own copies, so a change in one doesn't affect the other.
-    const about = (options: { itemLevel?: boolean; influence?: boolean }): Filter[] => {
+    const about = (options: { itemLevel?: boolean }): Filter[] => {
       const tier = Number(/\(Tier (\d+)\)/.exec(item.baseType)?.[1] ?? lines.find((l) => l.startsWith('Map Tier: '))?.slice(10));
-      const chips = INFLUENCES.filter((n) => lines.includes(`${n} Item`)).map((n): Filter => ({
-        label: n, tags: [], on: !!options.influence, chip: true, flag: true, ids: [`pseudo.pseudo_has_${n.toLowerCase()}_influence`],
-      }));
+      const chips: Filter[] = [];
       if (item.itemLevel && !isUnique && !isMap) {
         chips.unshift(chip(`Item level ${item.itemLevel} or more`, ['type_filters', 'ilvl'], { min: item.itemLevel, on: !!options.itemLevel }));
       }
-      if (item.links >= 5) chips.unshift(chip(`${item.links} links`, ['socket_filters', 'links'], { min: item.links }));
       if (tier) chips.unshift(chip(`Tier ${tier}`, ['map_filters', 'map_tier'], { min: tier, max: tier }));
       chips.push(chip(item.corrupted ? 'Corrupted' : 'Not corrupted', ['misc_filters', 'corrupted'],
         { option: String(item.corrupted) }));
@@ -279,7 +248,7 @@ export function searchBuilder(data: TradeData) {
       });
       return {
         presets: [{
-          name: 'Unique', title: item.identified ? item.name.replace(/^Foulborn /, '') : undefined,
+          name: 'Unique', title: item.identified ? item.name : undefined,
           ...ofBase, rarity: 'unique',
           filters: [...about({}), ...filters, ...props.map((f) => ({ ...f, extra: true }))].sort(extrasLast),
         }],
@@ -299,17 +268,17 @@ export function searchBuilder(data: TradeData) {
       name: 'Similar items', rarity: 'nonunique',
       ...(categoryId ? { category: categoryId, categoryName: category } : ofBase),
       // On maps, what drops matters more than the mods.
-      filters: [...about({ itemLevel: isCluster }), ...(isMap ? [...props, ...rows.map((r) => r.filter)] : [...rows.map((r) => r.filter), ...props]), ...room, ...sums]
+      filters: [...about({}), ...(isMap ? [...props, ...rows.map((r) => r.filter)] : [...rows.map((r) => r.filter), ...props]), ...room, ...sums]
         .sort(extrasLast),
     };
     // For crafting: the base itself, with only the mods that crafting keeps.
     const kept = rows.filter(({ mod }) => ['implicit', 'fractured', 'enchant'].includes(mod.type)).map(({ filter, mod }): Filter => ({
-      ...filter, on: mod.type === 'fractured' || isCluster,
+      ...filter, on: mod.type === 'fractured',
       ids: mod.type === 'fractured' ? mod.stat.ids.fractured : filter.ids,
     }));
     const crafting: SearchPreset = {
       name: 'Base item', ...ofBase, rarity: 'nonunique',
-      filters: [...about({ itemLevel: true, influence: true }), ...kept, ...room.map((f) => ({ ...f })), ...(isMap ? props.map((f) => ({ ...f, on: false })) : [])],
+      filters: [...about({ itemLevel: true }), ...kept, ...room.map((f) => ({ ...f })), ...(isMap ? props.map((f) => ({ ...f, on: false })) : [])],
     };
     const hasMods = item.identified && found.some((m) => m.type === 'explicit' || m.type === 'crafted' || m.type === 'fractured');
     return { presets: hasMods ? [similar, crafting] : [crafting], unknown };

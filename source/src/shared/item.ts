@@ -3,13 +3,7 @@ import type { Category, Item, Row } from './types.ts';
 
 const num = (s: string) => Number(s.replace(/[^\d]/g, ''));
 
-const SLOTS = { Head: 'head', Torso: 'body', 'Upper Limb': 'arm', 'Lower Limb': 'leg' } as const;
 const CANNOT_USE = 'You cannot use this item';
-const BEAST_HELP = 'Right-click to add this to your bestiary.';
-
-/** "6(5-7)% more Maximum Life" becomes "#% more maximum life", to compare with poe.ninja's versions. */
-const statKey = (line: string) => line.replace(/ — Unscalable Value$/, '').replace(/ \((?:implicit|enchant|crafted|fractured)\)$/, '')
-  .replace(/(\d)\([^)]*\)/g, '$1').replace(/\d+(?:\.\d+)?/g, '#').trim().toLowerCase();
 
 export function parseItem(text: string): Item | undefined {
   // PoE adds invisible characters to some copied items.
@@ -18,7 +12,7 @@ export function parseItem(text: string): Item | undefined {
   let head = sections[0] ?? [];
   // This warning can have its own divider, which puts the name in the next section.
   if (head.at(-1)?.startsWith(CANNOT_USE)) head = [...head, ...(sections[1] ?? [])];
-  // Some items, such as Viscera, have no rarity.
+  // A few items have no rarity line.
   const rarityAt = head.findIndex((l) => l.startsWith('Rarity: '));
   if (rarityAt < 0 && !head[0]?.startsWith('Item Class: ')) return undefined;
   const rarity = rarityAt < 0 ? 'Normal' : head[rarityAt].slice(8);
@@ -27,35 +21,27 @@ export function parseItem(text: string): Item | undefined {
   if (!names.length) return undefined;
   const lines = sections.flat();
   const field = (label: string) => lines.find((l) => l.startsWith(`${label}: `))?.slice(label.length + 2);
-  const clean = (s: string) => s.replace(/^Superior /, '').replace(/^Synthesised /, '');
+  const clean = (s: string) => s.replace(/^Superior /, '');
 
   let name = clean(names[0]);
   const baseType = clean(names[1] ?? names[0]);
-  // A Vaal gem copies as the normal gem, with the Vaal name further down.
-  if (rarity === 'Gem' && lines.includes(`Vaal ${name}`)) name = `Vaal ${name}`;
-
-  const groups = (field('Sockets') ?? '').split(' ').filter(Boolean);
   const level = field('Level');
   const itemLevel = field('Item Level');
-  const slot = Object.entries(SLOTS).find(([label]) => sections.some((s) => s.length === 1 && s[0] === label))?.[1];
   return {
     itemClass, rarity, name,
     baseType: rarity === 'Gem' ? name : baseType,
-    links: Math.max(0, ...groups.map((g) => g.split('-').length)),
+    // PoE 2 writes "Sockets: S S S".
+    sockets: (field('Sockets') ?? '').split(' ').filter(Boolean).length,
     itemLevel: itemLevel ? num(itemLevel) : undefined,
     gemLevel: rarity === 'Gem' && level ? num(level) : undefined,
     quality: num(field('Quality') ?? '0'),
     stack: num((field('Stack Size') ?? '1').split('/')[0]) || 1,
     corrupted: lines.includes('Corrupted'),
     identified: !lines.includes('Unidentified'),
-    // Captured beasts copy as currency with a random name, and the kind of beast after it.
-    ...(lines.includes(BEAST_HELP) && { beast: names[1] ?? names[0] }),
-    ...(itemClass === 'Viscera' && { viscera: { slot, lines: lines.map(statKey) } }),
   };
 }
 
-export const isStackable = (item: Item) => item.rarity === 'Currency' || item.rarity === 'Divination Card'
-  || /Stackable|Divination/.test(item.itemClass);
+export const isStackable = (item: Item) => item.rarity === 'Currency' || /Stackable/.test(item.itemClass);
 
 const CLASS_HINTS: [RegExp, string[]][] = [
   [/Socketable|Augment/, ['Runes', 'SoulCores', 'Idols']],
@@ -99,47 +85,16 @@ export function categoriesFor(item: Item, categories: Category[]): string[] {
   return pick([...named, ...hinted, ...rest]).slice(0, MAX_LISTS);
 }
 
-const gemDetail = (r: Row) => {
-  const m = /lvl (\d+)(?:\/(\d+)q)?( corrupted)?/.exec(r.detail ?? '');
-  return m ? { level: Number(m[1]), quality: Number(m[2] ?? 0), corrupted: !!m[3] } : undefined;
-};
-
-/** Coven Queen's Crown is the only part that can have several stats, so one match might not be all of it. */
-const hasSeveralStats = (item: Item, same: Row[]) => item.name === 'Coven Queen\'s Crown' || same.length > 20;
-
-/** Split the prices sharing this item's name into this exact variant and the others. */
-/** `uniques` is how many uniques the game has on an unidentified unique's base, priced or not. */
+/**
+ * Splits the prices sharing this item's name into this exact version and the others. `uniques` is how many uniques
+ * the game has on an unidentified unique's base, priced or not. PoE 2's gems (lineage gems) have one price each.
+ */
 export function matchRows(item: Item, rows: Row[], uniques?: number): { exact: Row[]; other: Row[] } {
-  // A red beast's own name may be the one poe.ninja lists, so both are checked.
-  const same = rows.filter((r) => r.name === item.name || (!!item.beast && r.name === item.beast));
+  const same = rows.filter((r) => r.name === item.name);
   const split = (test: (r: Row) => boolean) => ({ exact: same.filter(test), other: same.filter((r) => !test(r)) });
 
-  if (item.viscera) {
-    // poe.ninja has a price for each stat, such as "#% more Maximum Life". A few parts have lines joined with " / ".
-    const { lines } = item.viscera;
-    const partsOf = (r: Row) => (r.detail ?? '').split(' / ').map(statKey);
-    const found = same.filter((r) => partsOf(r).every((p) => lines.includes(p)))
-      .sort((a, b) => b.chaos - a.chaos);
-    if (!found.length) return { exact: [], other: [] };
-    // A part can have several stats, and their prices can't just be added up.
-    const isOneStat = new Set(found.map((r) => r.detail)).size === 1;
-    return isOneStat && !hasSeveralStats(item, same) ? { exact: found, other: [] } : { exact: [], other: found };
-  }
-
-  if (item.rarity === 'Gem') {
-    const distance = (r: Row) => {
-      const g = gemDetail(r);
-      if (!g) return 999;
-      return Math.abs(g.level - (item.gemLevel ?? 1)) * 10 + Math.abs(g.quality - item.quality)
-        + (g.corrupted === item.corrupted ? 0 : 15);
-    };
-    const result = split((r) => distance(r) === 0);
-    result.other.sort((a, b) => distance(a) - distance(b));
-    return result;
-  }
-
   if (item.rarity === 'Unique' && !item.identified) {
-    // Unidentified, it copies with only its base, which several uniques can share, such as the four Vaal Aspects.
+    // Unidentified, it copies with only its base, which several uniques can share.
     const onBase = rows.filter((r) => (r.detail ?? '').split(' · ').includes(item.baseType));
     const names = [...new Set(onBase.map((r) => r.name))];
     // Only one unique could be it, unless the game has others nobody is pricing.
@@ -151,13 +106,9 @@ export function matchRows(item: Item, rows: Row[], uniques?: number): { exact: R
 
   if (item.rarity === 'Unique') {
     const parts = (r: Row) => (r.detail ?? '').split(' · ');
-    const wantLinks = item.links >= 5 ? item.links : 0;
-    // Unique maps don't list their base, so only compare it when some price does.
+    // Some prices don't list their base, so only compare it when some price does.
     const hasBase = same.some((r) => parts(r).includes(item.baseType));
-    const result = split((r) => {
-      const links = Number(parts(r).find((p) => /^\dL$/.test(p))?.[0] ?? 0);
-      return links === wantLinks && (!hasBase || parts(r).includes(item.baseType));
-    });
+    const result = split((r) => !hasBase || parts(r).includes(item.baseType));
     const byListings = (a: Row, b: Row) => (b.listings ?? 0) - (a.listings ?? 0);
     result.exact.sort(byListings);
     result.other.sort(byListings);
@@ -168,45 +119,39 @@ export function matchRows(item: Item, rows: Row[], uniques?: number): { exact: R
 
 export const TRADE = 'https://www.pathofexile.com/trade2';
 
-/** Bases the trade site only finds with a discriminator. Every ordinary map has been plain "Map" since Covens. */
-export const TYPE_VARIANTS: Record<string, string> = { Map: 'map' };
-
 /** Official trade site with the item filled in. The site runs the search itself. */
 export function tradeUrl(item: Item, league: string): string {
   const lg = encodeURIComponent(league);
-  if (item.beast) {
-    return `${TRADE}/search/poe2/${lg}?q=${encodeURIComponent(JSON.stringify({ query: { status: { option: 'any' }, type: item.beast }, sort: { price: 'asc' } }))}`;
-  }
   if (isStackable(item)) return `${TRADE}/exchange/poe2/${lg}`;
   // A magic item's name mixes the base with its affixes, so there is no clean base to search for.
   if (item.rarity === 'Magic') return `${TRADE}/search/poe2/${lg}`;
 
   const misc: Record<string, unknown> = {};
+  const typeFilters: Record<string, unknown> = {};
   const filters: Record<string, unknown> = {};
-  const base = item.baseType.replace(/ \(Tier \d+\)$/, '');
-  const type = Object.hasOwn(TYPE_VARIANTS, base) ? { option: base, discriminator: TYPE_VARIANTS[base] } : base;
+  // Waystones are listed with their tier, such as "Waystone (Tier 14)".
   const query: Record<string, unknown> = {
-    status: { option: 'any' }, type, stats: [{ type: 'and', filters: [] }], filters,
+    status: { option: 'any' }, type: item.baseType, stats: [{ type: 'and', filters: [] }], filters,
   };
-  if (item.rarity === 'Unique' && item.identified) query.name = item.name.replace(/^Foulborn /, '');
+  if (item.rarity === 'Unique' && item.identified) query.name = item.name;
   if (item.rarity === 'Gem') {
     if (item.gemLevel) misc.gem_level = { min: item.gemLevel };
-    if (item.quality) misc.quality = { min: item.quality };
-  } else if (!item.viscera) {
-    filters.type_filters = { filters: { rarity: { option: item.rarity.toLowerCase() } } };
-    if (item.rarity !== 'Unique' && item.itemLevel) misc.ilvl = { min: item.itemLevel };
+    if (item.quality) typeFilters.quality = { min: item.quality };
+  } else {
+    typeFilters.rarity = { option: item.rarity.toLowerCase() };
+    if (item.rarity !== 'Unique' && item.itemLevel) typeFilters.ilvl = { min: item.itemLevel };
   }
   if (item.corrupted) misc.corrupted = { option: 'true' };
+  if (Object.keys(typeFilters).length) filters.type_filters = { filters: typeFilters };
   if (Object.keys(misc).length) filters.misc_filters = { filters: misc };
-  if (item.links >= 5) filters.socket_filters = { filters: { links: { min: item.links } } };
   return `${TRADE}/search/poe2/${lg}?q=${encodeURIComponent(JSON.stringify({ query, sort: { price: 'asc' } }))}`;
 }
 
-export const wikiSearch = (q: string) => `https://www.poewiki.net/w/index.php?search=${encodeURIComponent(q)}`;
+export const wikiSearch = (q: string) => `https://www.poe2wiki.net/w/index.php?search=${encodeURIComponent(q)}`;
 
 export function wikiUrl(item: Item): string {
   if (item.rarity === 'Magic') return wikiSearch(item.name);
   const usesBase = item.rarity === 'Rare' || (item.rarity === 'Unique' && !item.identified);
-  const title = (usesBase ? item.baseType : item.name).replace(/^Foulborn /, '');
+  const title = usesBase ? item.baseType : item.name;
   return `https://www.poe2wiki.net/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`;
 }

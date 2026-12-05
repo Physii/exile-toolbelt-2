@@ -57,9 +57,6 @@ export async function checkItem(text: string, chosenLeague: string, uniques: str
         const p = await prices(league, type);
         result.divineInChaos ??= p.divineInChaos;
         const match = matchRows(item, p.rows, uniques.length);
-        if (item.viscera && match.other.length) {
-          result.message = 'A part with several stats can be worth more or less than these, so search live listings too.';
-        }
         if (!item.identified && match.other.length) {
           result.message = `It's unidentified, so it could be any of these ${Math.max(match.other.length, uniques.length)}. Identify it with a Scroll of Wisdom, then press the price check hotkey again. Unidentified ones for sale are a mix of them all.`;
         }

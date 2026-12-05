@@ -30,7 +30,7 @@ function checkCard(r: CheckResult, onClose?: () => void, pick?: UniquePick): HTM
   const rarity = item ? `r-${item.rarity.toLowerCase().replace('divination card', 'currency')}` : '';
   const best = r.exact[0];
   const facts = item && [
-    item.baseType !== item.name && item.baseType, item.links >= 5 && `${item.links}-link`,
+    item.baseType !== item.name && item.baseType, item.sockets > 0 && `${item.sockets} socket${item.sockets > 1 ? 's' : ''}`,
     item.gemLevel && `level ${item.gemLevel}`, item.quality && `${item.quality}% quality`,
     item.itemLevel && `item level ${item.itemLevel}`, item.corrupted && 'corrupted',
   ].filter(Boolean).join(', ');
@@ -64,8 +64,7 @@ function checkCard(r: CheckResult, onClose?: () => void, pick?: UniquePick): HTM
     : [];
   const variants = [...priced, ...unpriced].slice(0, isUnknownUnique ? undefined : 6);
   if (!best && variants.length) {
-    card.append(el('p', {}, item?.viscera ? 'Average price of parts with each stat:'
-      : isUnknownUnique ? (pick ? 'Uniques on this base. Pick one to search for it:' : 'Uniques on this base:')
+    card.append(el('p', {}, isUnknownUnique ? (pick ? 'Uniques on this base. Pick one to search for it:' : 'Uniques on this base:')
         : 'No price for this exact version. These are the closest:'));
   }
 
@@ -649,7 +648,7 @@ function renderMarket(warn = false) {
   out.replaceChildren(...(heat ? heatmap(visible, divine) : [priceTable(visible, divine)]));
 }
 
-const openWiki = (r: Row) => void api.lookUp(wikiSearch(r.name.replace(/^Foulborn /, '').replace(/ \(.*\)$/, '')));
+const openWiki = (r: Row) => void api.lookUp(wikiSearch(r.name.replace(/ \(.*\)$/, '')));
 
 function priceTable(list: typeof marketData.rows, divine?: number): HTMLElement {
   const head = (key: typeof sort.key, label: string, left = false) => {

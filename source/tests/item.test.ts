@@ -132,3 +132,17 @@ test('copying presses Alt before Ctrl, so PoE never pins the tooltip', () => {
   assert.equal(steps(true, true), 'c↓ c↑');
   for (const [ctrl, alt] of [[false, false], [true, false], [false, true], [true, true]]) assert.equal(pins(ctrl, alt), false);
 });
+
+test('the plain trade link keeps a waystone\'s tier and uses PoE 2\'s filter groups', () => {
+  const waystone = query(tradeUrl(parseItem(items.waystone)!, 'Standard'));
+  assert.equal(waystone.type, 'Waystone (Tier 14)');
+  assert.deepEqual(waystone.filters.type_filters.filters, { rarity: { option: 'rare' }, ilvl: { min: 80 } });
+  assert.equal(waystone.filters.misc_filters, undefined);
+});
+
+test('wiki searches and lineage gem prices are PoE 2\'s', () => {
+  assert.match(wikiUrl(parseItem(items.magicMace)!), /^https:\/\/www\.poe2wiki\.net\/w\/index\.php\?search=/);
+  const gem = item('Item Class: Support Gems', 'Rarity: Gem', 'Ahn\'s Citadel', '--------', 'Level: 1');
+  const rows = [row('Ahn\'s Citadel', undefined, 1969), row('Atziri\'s Allure')];
+  assert.deepEqual(matchRows(gem, rows), { exact: [rows[0]], other: [] });
+});
