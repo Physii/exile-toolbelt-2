@@ -37,7 +37,7 @@ public static class FakeGame {
       keep = OnMessage;
       var c = new WndClass { proc = keep, inst = GetModuleHandleW(null), name = "POEWindowClass" };
       RegisterClassW(ref c);
-      IntPtr hwnd = CreateWindowExW(0, "POEWindowClass", "Path of Exile", 0x10CF0000, 200, 150, 900, 600, IntPtr.Zero, IntPtr.Zero, c.inst, IntPtr.Zero);
+      IntPtr hwnd = CreateWindowExW(0, "POEWindowClass", "Path of Exile 2", 0x10CF0000, 200, 150, 900, 600, IntPtr.Zero, IntPtr.Zero, c.inst, IntPtr.Zero);
       File.WriteAllText(Path.Combine(dir, "ready.txt"), hwnd.ToInt64().ToString());
       DateTime end = DateTime.Now.AddSeconds(90);
       while (!File.Exists(Path.Combine(dir, "quit.txt")) && DateTime.Now < end) {

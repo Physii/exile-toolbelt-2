@@ -1,5 +1,5 @@
 // Presses the real item hotkeys over a stand-in PoE window (fake-game.ps1). Takes over the keyboard and mouse for
-// about 30 seconds. Close PoE, Toolbelt and Awakened PoE Trade first. Pass a path to test a packaged .exe.
+// about 30 seconds. Close PoE, Toolbelt 2 and Awakened PoE Trade first. Pass a path to test a packaged .exe.
 import { execFileSync, spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -19,8 +19,8 @@ fs.mkdirSync(profile);
 fs.mkdirSync(shots, { recursive: true });
 
 const running = execFileSync('tasklist', { encoding: 'utf8' });
-if (/PathOfExile|Exile Toolbelt|Awakened PoE/i.test(running)) {
-  console.error('Close PoE, Toolbelt and Awakened PoE Trade before running this test.');
+if (/PathOfExile|Exile Toolbelt 2|Awakened PoE/i.test(running)) { // PoE 1 Toolbelt only reacts in PoE 1's window
+  console.error('Close PoE, Toolbelt 2 and Awakened PoE Trade before running this test.');
   process.exit(1);
 }
 
@@ -94,10 +94,10 @@ const copies = () => (fs.existsSync(file('copies.log')) ? fs.readFileSync(file('
 
 // Settings from version 1, to check that they're kept and only the old default hotkeys change.
 fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({
-  notes: 'keep me', hotkeys: { panel: 'Alt+Q', check: 'Alt+D', wiki: 'Alt+W' },
+  notes: 'keep me', hotkeys: { panel: 'Alt+E', check: 'Alt+D', wiki: 'Alt+W' },
 }));
-fs.writeFileSync(file('old-clipboard.txt'), orb('Sacred Orb', '3')); // the older copy from the bug report
-hover(orb('Jeweller\'s Orb', '1,651'));
+fs.writeFileSync(file('old-clipboard.txt'), orb('Orb of Annulment', '3')); // the older copy from the bug report
+hover(orb('Orb of Alchemy', '1,651'));
 
 const app = spawn(exe ?? electron, [...(exe ? [] : ['.']), `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`], { stdio: 'ignore' });
 let fake;
@@ -108,7 +108,7 @@ try {
   await until(() => panel.run('window.toolbelt.prices("Currency").then((p) => p.rows.length > 10, () => false)'), 'prices', 20000);
   const { settings, failedHotkeys } = await panel.run('window.toolbelt.getSettings()');
   assert.deepEqual(failedHotkeys, []);
-  assert.deepEqual(settings.hotkeys, { panel: 'Alt+Q', check: 'Ctrl+D', wiki: 'F6' });
+  assert.deepEqual(settings.hotkeys, { panel: 'Alt+E', check: 'Ctrl+D', wiki: 'F6' });
   assert.equal(fs.readFileSync(path.join(profile, 'Notes', 'My notes.md'), 'utf8'), 'keep me');
   console.log('ok: old settings are kept and the hotkeys move to Ctrl+D and F6');
   assert.ok(!isTaken(D) && !isTaken(F6));
@@ -120,11 +120,12 @@ try {
   game = Number(fs.readFileSync(file('ready.txt'), 'utf8'));
   await focusGame();
   await until(() => isTaken(D) && isTaken(F6), 'the item hotkeys');
-  SetWindowTextW(game, 'Path of Exile 2');
-  await until(() => !isTaken(D), 'PoE 2 to be ignored');
+  // PoE 1's window, or any other, is left alone. (PoE 1 Toolbelt may be running and use these keys there.)
+  SetWindowTextW(game, 'Untitled - Notepad');
+  await until(() => !isTaken(F6), 'other windows to be ignored');
   SetWindowTextW(game, 'Path of Exile 2');
   await until(() => isTaken(D), 'the item hotkeys again');
-  console.log('ok: they work in PoE 1, but not PoE 2');
+  console.log('ok: they work in PoE 2, and not in other windows');
 
   const text = () => popup.run('document.getElementById("popup").innerText');
   const visible = async () => (await popup.run('document.visibilityState')) === 'visible';
@@ -146,25 +147,25 @@ try {
 
   const started = Date.now();
   await check();
-  await shows('Jeweller\'s Orb', '1,651 in this stack', 'chaos');
+  await shows('Orb of Alchemy', '1,651 in this stack', ' ex');
   const took = Date.now() - started;
-  assert.ok(!(await text()).includes('Sacred Orb'));
+  assert.ok(!(await text()).includes('Orb of Annulment'));
   assert.ok(focused(), 'The popup took focus from the game');
   assert.equal(copies(), 1);
   await sleep(300);
   const [inner, content] = await popup.run('[innerHeight, document.getElementById("popup").scrollHeight]');
   assert.ok(Math.abs(inner - content) <= 4, `popup is ${inner}px tall for ${content}px of content`);
   await popup.shot('popup');
-  console.log(`ok: one press shows Jeweller's Orb, not the older Sacred Orb (${took} ms, popup ${inner}px tall, game keeps focus)`);
+  console.log(`ok: one press shows Orb of Alchemy, not the older Orb of Annulment (${took} ms, popup ${inner}px tall, game keeps focus)`);
   console.log(`    ${(await text()).replace(/\n+/g, ' | ')}`);
 
   await check();
   await closed();
   console.log('ok: pressing again on the same item closes it');
 
-  hover(orb('Sacred Orb', '3'));
+  hover(orb('Orb of Annulment', '3'));
   await check();
-  await shows('Sacred Orb', '3 in this stack');
+  await shows('Orb of Annulment', '3 in this stack');
   hover(orb('Divine Orb', '2'));
   await check();
   await shows('Divine Orb', '2 in this stack');
@@ -192,7 +193,7 @@ try {
   await clickAway();
   console.log('ok: holding the key copies only once');
 
-  await panel.run('window.toolbelt.saveSettings({ hotkeys: { panel: "Alt+Q", check: "Alt+D", wiki: "F6" } })');
+  await panel.run('window.toolbelt.saveSettings({ hotkeys: { panel: "Alt+E", check: "Alt+D", wiki: "F6" } })');
   await focusGame();
   before = copies();
   await press(ALT, D);
@@ -201,7 +202,7 @@ try {
   await clickAway();
   console.log('ok: a hotkey with Alt works too');
 
-  hover(['Item Class: Rings', 'Rarity: Rare', 'Doom Coil', 'Two-Stone Ring', '--------', 'Item Level: 84', '--------',
+  hover(['Item Class: Rings', 'Rarity: Rare', 'Doom Coil', 'Ruby Ring', '--------', 'Item Level: 84', '--------',
     '{ Prefix Modifier "Fecund" (Tier: 1) — Life }', '+85(80-89) to maximum Life'].join('\r\n'));
   await press(ALT, D);
   await shows('Doom Coil', '+85 to maximum Life', 'Similar items');
@@ -223,13 +224,13 @@ try {
   console.log('ok: F6 opens the item\'s wiki page');
 
   // Going back to the game leaves the panel open, unless "Hide Toolbelt when you click outside it" is on.
-  const Q = 0x51;
+  const E = 0x45; // Alt+Q belongs to PoE 1 Toolbelt, which may be running
   const panelShown = async () => (await panel.run('document.visibilityState')) === 'visible';
   const openPanel = async () => {
     await panel.run('window.toolbelt.hide()');
     await until(async () => !await panelShown(), 'the panel to hide');
     await focusGame();
-    await press(ALT, Q);
+    await press(ALT, E);
     await until(async () => await panelShown() && !focused(), 'the panel to open');
   };
   await openPanel();
@@ -240,9 +241,9 @@ try {
   await openPanel();
   await focusGame();
   await until(async () => !await panelShown(), 'the panel to hide on clicking away');
-  await press(ALT, Q);
-  await until(panelShown, 'Alt+Q to bring it back');
-  console.log('ok: with the setting on, going back to the game hides the panel, and Alt+Q brings it back');
+  await press(ALT, E);
+  await until(panelShown, 'Alt+E to bring it back');
+  console.log('ok: with the setting on, going back to the game hides the panel, and Alt+E brings it back');
   console.log('Hotkey test passed');
 } catch (err) {
   failed = true;
