@@ -1,7 +1,82 @@
 # Exile Toolbelt 2
 
-Free all-in-one Path of Exile 2 overlay: price check, market, trade, leveling companion, waystone regex and exchange helper
+A free overlay for **Path of Exile 2** on Windows. Check prices, follow your leveling, build stash searches and use your
+favourite PoE 2 sites without leaving the game. It's the PoE 2 sibling of
+[Exile Toolbelt](https://github.com/Physii/exile-toolbelt) for PoE 1, and both can be installed at once.
 
-## Run
+## Download
 
-TODO
+1. Download **[Exile-Toolbelt-2-Setup.exe](https://github.com/Physii/exile-toolbelt-2/releases/latest/download/Exile-Toolbelt-2-Setup.exe)**,
+   the latest version. Older versions and what changed are on the [Releases page](https://github.com/Physii/exile-toolbelt-2/releases).
+2. Run it. It isn't code-signed, so Windows SmartScreen may warn you. Only continue if you trust where you got it.
+3. Set PoE 2 to **Windowed** or **Windowed Fullscreen**.
+4. Press **Alt+W** to open Toolbelt. It starts in the system tray, without opening a window.
+
+Toolbelt checks GitHub for updates, and keeps your settings, notes and saved searches when it updates.
+
+## What it does
+
+- **Price check:** hover over an item and press Ctrl+D. Choose which mods matter, starting from the exact numbers on
+  your item, then search live listings. Waystones are searched by tier and drop chance. Rare items can also be searched
+  for open prefixes and suffixes, to find a base with room to craft. No sign-in needed.
+- **Unidentified uniques:** see every unique on that base with its picture and price, including ones nobody is pricing
+  yet, and search for the one that matches.
+- **Selling:** copy a ready-made price note (`~b/o 42 exalted`), and see the ratio to ask on the Currency Exchange.
+- **Market:** poe.ninja prices in exalts and divines, with 7-day trends, a heatmap, a watchlist and an exchange
+  calculator.
+- **Leveling:** follows the game's log to show where you are, the area level against yours, where you can go next, a
+  run timer with a split for each act, and your own note for each area. An optional strip shows these over the game.
+- **Search builder:** stash and vendor searches for waystones, precursor tablets, gear, jewels, charms, runes, soul cores,
+  omens and more, saved in folders.
+- **Notes**, and **Tools**: the PoE 2 trade site, wiki, PoE2DB, poe2.re, Craft of Exile, poe.ninja and sites you add.
+
+## Hotkeys
+
+You can change these in Settings.
+
+| Hotkey | What it does |
+|---|---|
+| Alt+W | Show or hide Toolbelt |
+| Ctrl+D while hovering over an item | Check its price |
+| F6 while hovering over an item | Open its wiki page |
+
+- Ctrl+D and F6 only work in Path of Exile 2. They copy the item, which replaces what's on your clipboard.
+- **Exiled Exchange 2 also uses Ctrl+D**, so close it or change one of the hotkeys.
+- If you run PoE 2 as administrator, run Toolbelt as administrator too.
+
+## Please read before using it
+
+- **Live listings are at your own risk.** They use the web API behind GGG's trade site. GGG doesn't document it for apps,
+  and its [rules](https://www.pathofexile.com/developer/docs) forbid reverse-engineering undocumented endpoints. GGG says
+  breaking its rules can get accounts terminated, including users' accounts. Toolbelt only requests listings when you
+  ask, follows GGG's request limits and never sends your login. The feature could also stop working at any time.
+- **Prices are estimates.** PoE 2's currency prices come from the Currency Exchange and are about an hour old. Check
+  live listings before selling anything valuable. Very cheap listings are often bait.
+- **Test each search before you rely on it**, especially one that avoids dangerous waystone mods. Unidentified waystones
+  hide their mods.
+- Toolbelt never reads or changes the game's memory. The only game file it reads is the log (`logs\Client.txt`), for
+  the leveling companion, and it never writes to it.
+
+## Your files
+
+Settings, notes, saved searches and leveling notes are in `%APPDATA%\Exile Toolbelt 2` on your PC.
+
+## Credits
+
+- Average prices come from [poe.ninja](https://poe.ninja).
+- Trade stat data, base types and the unique list are adapted from [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2)
+  (MIT licence), a fork of Awakened PoE Trade.
+- Search builder and area data come from [RePoE](https://github.com/repoe-fork/repoe) (MIT code). The game text and data
+  belong to Grinding Gear Games.
+- Ads are blocked with [Ghostery's ad blocker](https://github.com/ghostery/adblocker) (MPL-2.0).
+- The [Alegreya](https://github.com/huertatipografica/Alegreya) and
+  [Alegreya Sans](https://github.com/huertatipografica/Alegreya-Sans) fonts are by Huerta Tipográfica (SIL Open Font
+  License).
+
+## Licence and code
+
+Toolbelt's own code is under the [MIT licence](LICENSE). This doesn't cover Path of Exile 2's game text and data, which
+belong to Grinding Gear Games, or the other projects and fonts listed in the credits. The code, and how to build it, is
+in [`source`](source).
+
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.

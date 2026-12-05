@@ -313,7 +313,7 @@ function watchGameFocus() {
   if (isNew) {
     tray?.displayBalloon({
       title: `${failed.join(' and ')} didn't work`,
-      content: 'Another app is using it. If Awakened PoE Trade is open, close it, then click back into PoE.',
+      content: 'Another app is using it. If Exiled Exchange 2 is open, close it, then click back into PoE 2.',
     });
   }
 }

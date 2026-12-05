@@ -1,4 +1,4 @@
-# Exile Toolbelt: source code
+# Exile Toolbelt 2: source code
 
 How to build, change and test the app. For what it does and how to install it, see the [main README](../README.md).
 Run every command below in this folder.
@@ -8,7 +8,7 @@ Run every command below in this folder.
 - **Run it:** `npm install`, then `npm start`. Quit the installed app first, because only one copy runs at a time.
 - **Release a new version:**
   1. Raise `version` in `package.json`.
-  2. Run `npm run dist`. It makes `release/Exile-Toolbelt-Setup.exe` and `release/latest.yml`, which tells installed
+  2. Run `npm run dist`. It makes `release/Exile-Toolbelt-2-Setup.exe` and `release/latest.yml`, which tells installed
      copies about the update. The installer is kept small with strong compression, English language files only and no
      debugging files.
   3. Test it: `npm run background:exe`, `npm run smoke:exe` and `npm run hotkeys:exe`, then install it yourself.
@@ -24,7 +24,8 @@ Run every command below in this folder.
 
 ## Rules this app follows
 
-- **GGG** (https://www.pathofexile.com/developer/docs): never touches the game's process, memory or files. Each press
+- **GGG** (https://www.pathofexile.com/developer/docs): never touches the game's process or memory. The only game file it
+  reads is the log (`logs/Client.txt`), for the leveling companion, and it never writes to it. Each press
   of an item hotkey sends one Ctrl+Alt+C (one action) and reads the clipboard at most once. Holding the key doesn't
   repeat it. No price popups on hover: copying or reading the screen without a key press is not allowed. 
 - **Live listings** (`src/main/trade-api.ts`) use the web API behind GGG's trade site, as Awakened PoE Trade does.
@@ -44,23 +45,34 @@ Run every command below in this folder.
   if it refuses a request. It also asks for a contact: `CONTACT` in `src/shared/config.ts` is Toolbelt's GitHub
   page. **If you share your own version, change it to your own public contact.** It says not to use its API to directly replicate its site. Its builds API is off-limits, so
   builds open on its site.
-- Uses no code or art from other overlay apps. `static/trade-data.json` (stat ids, base types and gem variants) is
-  adapted from [Awakened PoE Trade](https://github.com/SnosMe/awakened-poe-trade) under its MIT licence, which ships
-  with the app. `static/regex-data.json` uses [RePoE](https://github.com/repoe-fork/repoe) (MIT code) and the same
-  Awakened data. RePoE's licence says its game data belongs to Grinding Gear Games and must follow GGG's terms. Only
-  include the names, wording and rolls that the search builder needs. After a new league, run `npm run update-data -- master`, then `npm test`.
+- Uses no code or art from other overlay apps. `static/trade-data.json` (stat ids, base types, bulk tags and every
+  unique with its base and art) is adapted from [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2) under
+  its MIT licence, which ships with the app. `static/regex-data.json` and `static/areas.json` use RePoE's PoE 2 export
+  ([RePoE](https://github.com/repoe-fork/repoe), MIT code). RePoE's licence says its game data belongs to Grinding Gear
+  Games and must follow GGG's terms. Only include what the app needs.
+- **After a patch**, run `npm run refresh-data`. It runs `update-data`, `update-regex-data` and `update-area-data`, then
+  lists new uniques, bases, stats, waystone modifiers and areas. Then run `npm test`, `npm run panel` and
+  `npm run background`.
 
 ## Code
 
 - `src/shared/mods.ts` reads an item's mods and finds their trade stats. `src/shared/search.ts` turns them into
   filters and a trade link.
-- Filters use the exact numbers on the item. Every mod starts ticked, except map mods and unique mods that are the
-  same on every copy. Anything worked out (totals and DPS) starts hidden, unticked and labelled. Don't add margins.
+- Filters use the exact numbers on the item. Every mod starts ticked, except waystone mods, socketed runes and unique
+  mods that are the same on every copy. Prices are kept in Exalted Orbs (the `chaos` field, from PoE 1) with the Divine
+  price beside them, because poe.ninja quotes PoE 2 in Divines. Anything worked out (totals and DPS) starts hidden, unticked and labelled. Don't add margins.
 - `src/shared/listings.ts` turns GGG's answers into rows, and `src/shared/rate-limit.ts` follows its limits.
 - `npm run trade-live` runs the real listings code against GGG (about 6 requests, signed out, no windows). Don't run
   it repeatedly.
 - `src/shared/`: item parser, price matching, links and regex. No Electron, covered by `npm test`.
-- `src/main/game.ts`: the only code that deals with the PoE window (checks its title and position, sends the copy).
+- `src/main/game.ts`: the only code that deals with the PoE window (checks for the "Path of Exile 2" title and its
+  position, sends the copy).
+- **Leveling companion:** `src/shared/client-log.ts` reads log lines and keeps the run (tested by
+  `tests/client-log.test.ts`). `src/main/leveling.ts` finds Client.txt (standalone install, or Steam libraries from
+  `libraryfolders.vdf`), reads its end at start and new lines once a second, and saves the run and notes in
+  `leveling.json`. The strip is a click-through window shown only while PoE 2 is in front. `npm run leveling` tests it
+  against a stand-in log, with no windows.
+- `src/shared/exchange.ts`: price notes and Currency Exchange ratios.
 - `src/main/tools.ts`: the Tools tab. Each tool keeps its own page until Toolbelt quits. Links to other sites, and
   lookups, open as separate pages (up to 8 linked pages). The list of tools is in `src/shared/tools.ts`.
 - `src/main/library.ts` reads and changes notes and saved searches. It checks every part of a path, so nothing outside
@@ -87,6 +99,7 @@ Run every command below in this folder.
 - `npm run panel` (the price panel's page) and `npm run background` (the real app, with no hotkeys) show no windows. Nor does
   `npm run shots`, which saves pictures of every tab except Price check. They're the only app tests that are safe to run while playing.
 - `npm run hotkeys` presses the real hotkeys over a stand-in PoE window. It uses the keyboard and mouse for about
-  30 seconds and restores your clipboard (text, images or files) afterwards. Close PoE, Toolbelt and Awakened first.
+  30 seconds and restores your clipboard (text, images or files) afterwards. Close PoE, Toolbelt 2 and Exiled Exchange 2
+  first. PoE 1 Toolbelt can stay open: it only reacts in PoE 1's window.
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
