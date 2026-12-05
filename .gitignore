@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.*
+__pycache__/
+.venv/
+*.log
+.DS_Store
+shots/
+release/
+release-next/
+CLAUDE.md
+
+# Installers go on GitHub Releases, never in Git
+*.exe
