@@ -1,4 +1,4 @@
-// Saves pictures of the Tools, Regex, Notes and Settings tabs to tests/shots, using hidden windows and a stand-in for the rest of
+// Saves pictures of the Character, Market, Tools, Regex, Notes and Settings tabs to tests/shots, using hidden windows and a stand-in for the rest of
 // the app. Safe to run while playing. Run with Electron: npm run shots
 import { app, BrowserWindow } from 'electron';
 import assert from 'node:assert/strict';
@@ -12,11 +12,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
   const regexData = fs.readFileSync('dist/regex-data.json', 'utf8');
+  const sheet = fs.readFileSync('tests/fixtures/character-sheet.json', 'utf8');
   const preload = path.join(app.getPath('userData'), 'preload.cjs');
   fs.writeFileSync(preload, `
     const { contextBridge } = require('electron');
     const settings = { league: '', opacity: 1, hotkeys: { panel: 'Alt+Q', check: 'Ctrl+D', wiki: 'F6' }, notes: '', regexes: [],
-      links: [{ name: 'My crafting guide', text: 'https://example.com/' }], watchlist: [{ type: 'Currency', name: 'Mirror Shard' }] };
+      links: [{ name: 'My crafting guide', text: 'https://example.com/' }], watchlist: [{ type: 'Currency', name: 'Mirror Shard' }],
+      clientLog: '', showStrip: false, pobPath: '', mainSkills: {} };
+    let character = { pobDir: 'C:/PoB', working: false, sheet: ${sheet} };
     const nothing = async () => {};
     const data = ${regexData};
     const search = (target, picks = {}, filters = {}) => JSON.stringify({ target, need: 'any', picks, filters, extra: '' });
@@ -54,8 +57,12 @@ async function main() {
       readFile: async (kind, p) => kind === 'regexes' ? regexes[p] : 'Fractured move speed boots\\n\\n1. Buy a base with item level 86\\n2. Use Deafening Essence of Greed until it has resistances\\n3. Finish on the bench',
       searchFiles: async () => [{ path: 'Crafting/Boots.md', line: '2. Use Deafening Essence of Greed until it has resistances' }],
       onTools: (f) => { on.tools = f; }, onShowTab: nothing,
+      areaData: async () => ({ source: '', areas: {} }), getLeveling: async () => ({ leveling: { recent: [], visited: {}, maps: [] }, notes: {} }),
+      onLeveling: () => {}, getChecked: async () => [], onChecked: () => {}, saveSettings: async (patch) => { Object.assign(settings, patch); return { settings, failedHotkeys: [] }; },
+      getCharacter: async () => character, onCharacter: (f) => { on.character = f; }, refreshCharacter: nothing, openPob: nothing,
     });
-    contextBridge.exposeInMainWorld('fake', { online: () => { online = true; }, tools: (s) => on.tools(s) });`);
+    contextBridge.exposeInMainWorld('fake', { online: () => { online = true; }, tools: (s) => on.tools(s),
+      noCharacter: () => { character = { working: false, problem: "Couldn't find Path of Building (PoE2). Install it from pathofbuilding.community, or choose its folder below." }; on.character(character); } });`);
   const win = new BrowserWindow({
     show: false, width: 1120, height: 740, frame: false, useContentSize: true,
     webPreferences: { preload, offscreen: true, contextIsolation: true, sandbox: true },
@@ -64,12 +71,23 @@ async function main() {
   win.webContents.on('console-message', (e) => { if (e.level === 'error') problems.push(e.message); });
   await win.loadFile(path.resolve('dist/index.html'), { hash: 'panel' });
   await sleep(500);
-  const run = (code) => win.webContents.executeJavaScript(code);
+  const run = (code) => win.webContents.executeJavaScript(code).catch((err) => {
+    throw new Error(`${err.message}
+  while running: ${code.slice(0, 120)}
+  page errors: ${problems.join(" / ") || "none"}`);
+  });
   const shot = async (name) => {
     await sleep(400);
     fs.mkdirSync('tests/shots', { recursive: true });
     fs.writeFileSync(`tests/shots/${name}.png`, (await win.webContents.capturePage()).toPNG());
   };
+  await shot('character');
+  assert.equal(await run(`document.documentElement.scrollWidth <= innerWidth`), true);
+  await run(`document.querySelector('#character .scroll').scrollTop = 99999`);
+  await shot('character-end');
+  await run(`fake.noCharacter()`);
+  await shot('character-none');
+  await run(`document.querySelector('[data-tab=market]').click()`);
   await shot('market-offline');
   await run(`fake.online(); document.querySelector('#market-out button').click()`);
   await sleep(300);

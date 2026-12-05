@@ -1,5 +1,6 @@
 import type { AreaData, Leveling } from './client-log.ts';
 import type { Checked } from './session.ts';
+import type { CharacterState } from './character.ts';
 import type { RegexData } from './regex.ts';
 
 export interface Category { type: string; label: string; group: string; source: 'exchange' | 'stash' }
@@ -103,6 +104,10 @@ export interface Settings {
   clientLog: string;
   /** Show the leveling strip over the game. */
   showStrip: boolean;
+  /** Path of Building (PoE2)'s folder, or '' to find it. */
+  pobPath: string;
+  /** The skill chosen on the Character tab, by character name. */
+  mainSkills: Record<string, string>;
   bounds?: Rect;
 }
 
@@ -196,6 +201,10 @@ export interface Api {
   findLog(): Promise<void>;
   onLeveling(cb: (state: LevelingState) => void): void;
   getChecked(): Promise<Checked[]>;
+  getCharacter(): Promise<CharacterState>;
+  refreshCharacter(): Promise<void>;
+  openPob(): Promise<void>;
+  onCharacter(cb: (state: CharacterState) => void): void;
   clearChecked(): Promise<void>;
   onChecked(cb: (list: Checked[]) => void): void;
   getUpdate(): Promise<UpdateState>;

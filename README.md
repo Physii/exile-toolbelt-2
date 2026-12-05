@@ -16,6 +16,10 @@ Toolbelt checks GitHub for updates, and keeps your settings, notes and saved sea
 
 ## What it does
 
+- **Character:** import your character in [Path of Building (PoE2)](https://pathofbuilding.community/) and Toolbelt
+  shows its weapons, gear, defences and resistances, each skill's damage as PoB works it out (pick your main skill),
+  and where the build is lacking, such as resistances under the cap or missing attributes. It updates by itself each
+  time you import again. It needs PoB installed, and never sees your login: PoB does the import.
 - **Price check:** hover over an item and press Ctrl+D. Choose which mods matter, starting from the exact numbers on
   your item, then search live listings. Waystones are searched by tier and drop chance. Rare items can also be searched
   for open prefixes and suffixes, to find a base with room to craft. No sign-in needed.
@@ -54,6 +58,8 @@ You can change these in Settings.
   live listings before selling anything valuable. Very cheap listings are often bait.
 - **Test each search before you rely on it**, especially one that avoids dangerous waystone mods. Unidentified waystones
   hide their mods.
+- **Character numbers are Path of Building's**, against its default enemy and settings. They're close to the game's
+  tooltips but not always the same. The tips are rules of thumb, apart from capped resistances and requirements.
 - Toolbelt never reads or changes the game's memory. The only game file it reads is the log (`logs\Client.txt`), for
   the leveling companion, and it never writes to it.
 
@@ -63,6 +69,8 @@ Settings, notes, saved searches and leveling notes are in `%APPDATA%\Exile Toolb
 
 ## Credits
 
+- Character stats and damage are worked out by [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2)
+  (MIT licence), from your own install, run with [LuaJIT](https://luajit.org) (MIT licence).
 - Average prices come from [poe.ninja](https://poe.ninja).
 - Trade stat data, base types and the unique list are adapted from [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2)
   (MIT licence), a fork of Awakened PoE Trade.

@@ -13,3 +13,6 @@ CLAUDE.md
 
 # Installers go on GitHub Releases, never in Git
 *.exe
+
+# The LuaJIT that runs Path of Building's calculations for the Character tab (see source/static/pob)
+!source/static/pob/luajit.exe

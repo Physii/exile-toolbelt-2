@@ -22,6 +22,7 @@ import {
 import { catalog, checkItem, prices, resolveLeague } from './market.ts';
 import { createLibrary, type LibraryOptions } from './library.ts';
 import { createLeveling } from './leveling.ts';
+import { createCharacter } from './character.ts';
 import type { AreaData } from '../shared/client-log.ts';
 import { addChecked, type Checked } from '../shared/session.ts';
 import { loadSettings, saveSettings } from './store.ts';
@@ -35,6 +36,7 @@ let panel: BrowserWindow;
 let popup: BrowserWindow;
 let strip: BrowserWindow;
 let leveling: ReturnType<typeof createLeveling>;
+let character: ReturnType<typeof createCharacter>;
 let areaData: AreaData | undefined;
 const areas = () => (areaData ??= JSON.parse(fs.readFileSync(asset('areas.json'), 'utf8')) as AreaData);
 let tools: ReturnType<typeof createTools>;
@@ -374,6 +376,11 @@ function registerIpc() {
     if (patch.hideOnClickAway !== undefined) patch = { ...patch, hideOnClickAway: patch.hideOnClickAway === true };
     if (patch.showStrip !== undefined) patch = { ...patch, showStrip: patch.showStrip === true };
     if (patch.clientLog !== undefined) patch = { ...patch, clientLog: String(patch.clientLog) };
+    if (patch.pobPath !== undefined) patch = { ...patch, pobPath: String(patch.pobPath) };
+    if (patch.mainSkills !== undefined) {
+      const skills = Object.entries(patch.mainSkills ?? {}).filter(([k, v]) => typeof k === 'string' && typeof v === 'string').slice(0, 200);
+      patch = { ...patch, mainSkills: Object.fromEntries(skills) };
+    }
     if (patch.opacity !== undefined) patch = { ...patch, opacity: Math.min(1, Math.max(0.4, patch.opacity)) };
     const next = { ...settings, ...patch };
     saveSettings(next);
@@ -381,6 +388,7 @@ function registerIpc() {
     if (patch.opacity !== undefined) for (const win of [panel, popup]) win.setOpacity(settings.opacity);
     if (patch.hotkeys) registerHotkeys();
     if (patch.clientLog !== undefined) void leveling.start();
+    if (patch.pobPath !== undefined) void character.start();
     updateStrip();
     return state();
   });
@@ -458,6 +466,9 @@ function registerIpc() {
   });
   handle('find-log', () => leveling.start());
   handle('get-checked', () => checked);
+  handle('get-character', () => character.state());
+  handle('refresh-character', () => character.refresh());
+  handle('open-pob', () => character.openPob());
   handle('clear-checked', () => {
     checked = [];
     panel.webContents.send('checked', checked);
@@ -498,6 +509,11 @@ if (!app.requestSingleInstanceLock()) {
         updateStrip();
       },
     });
+    character = createCharacter({
+      dataDir: app.getPath('userData'), chosenDir: () => settings.pobPath,
+      responseFile: !app.isPackaged && process.env.TOOLBELT_CHARACTER_FILE ? process.env.TOOLBELT_CHARACTER_FILE : undefined,
+      send: (state) => { if (!panel.isDestroyed()) panel.webContents.send('character', state); },
+    });
     updates = createUpdates({
       mode: () => settings.updates,
       send: (state) => { if (!panel.isDestroyed()) panel.webContents.send('update', state); },
@@ -521,5 +537,6 @@ if (!app.requestSingleInstanceLock()) {
     setTimeout(() => searchFor(''), 2000); // load the trade data before the first price check
     updates.start();
     void leveling.start();
+    void character.start();
   });
 }

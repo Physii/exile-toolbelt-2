@@ -1,6 +1,7 @@
 import { isStackable, wikiSearch } from '../shared/item.ts';
 import { convert, priceNote, ratio } from '../shared/exchange.ts';
 import { byValue, type Checked } from '../shared/session.ts';
+import { setupCharacter } from './character.ts';
 import { searchQuery, searchUrl } from '../shared/search.ts';
 import { customId, isWebUrl, TOOLS } from '../shared/tools.ts';
 import type {
@@ -1009,10 +1010,14 @@ async function start() {
     ({ settings, failedHotkeys } = await api.saveSettings(patch));
   });
   refresh.leveling();
+  refresh.character = setupCharacter(() => settings, async (patch) => {
+    ({ settings, failedHotkeys } = await api.saveSettings(patch));
+  });
+  refresh.character();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh[tab]?.(); });
   setupSettings();
   setupMarket();
-  if (!tab) showTab('market');
+  if (!tab) showTab('character');
 }
 
 void start();

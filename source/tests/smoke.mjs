@@ -74,6 +74,7 @@ try {
     await page.shot(name);
   };
 
+  await click('[data-tab=market]'); // the Character tab opens first
   await page.until('document.querySelectorAll("#market-out tbody tr").length > 10', 'market prices');
   await sleep(1500); // icons
   await page.shot('market');

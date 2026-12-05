@@ -11,7 +11,8 @@ Run every command below in this folder.
   2. Run `npm run dist`. It makes `release/Exile-Toolbelt-2-Setup.exe` and `release/latest.yml`, which tells installed
      copies about the update. The installer is kept small with strong compression, English language files only and no
      debugging files.
-  3. Test it: `npm run background:exe`, `npm run smoke:exe` and `npm run hotkeys:exe`, then install it yourself.
+  3. Test it: `npm run background:exe`, `npm run smoke:exe`, `npm run character:exe` and `npm run hotkeys:exe`, then
+     install it yourself.
   4. Commit and push, then run `npm run release -- "What changed"`. It puts both files on GitHub Releases. It refuses if
      anything isn't committed or pushed, or the version is already there. **Everyone's Toolbelt finds it within six
      hours**, so only release a version you've tried.
@@ -67,6 +68,13 @@ Run every command below in this folder.
 - `src/shared/`: item parser, price matching, links and regex. No Electron, covered by `npm test`.
 - `src/main/game.ts`: the only code that deals with the PoE window (checks for the "Path of Exile 2" title and its
   position, sends the copy).
+- **Character tab:** Path of Building (PoE2) saves GGG's answer to its last request as `poe_api_response.json` in its
+  folder. `src/main/character.ts` watches that file, keeps the last character (`character.json`) and runs
+  `static/pob/character.lua` on it with the bundled `luajit.exe`, from PoB's folder, without opening PoB
+  (`static/pob/README.md` explains both). It only reads PoB's folder, and saves the sheet as `character-sheet.json`.
+  A new PoB version works the character out again. `src/shared/character.ts` turns PoB's numbers and the items into
+  the sheet and its tips (tested by `tests/character.test.ts`). `npm run character` tests it with the real PoB on a
+  copy of its last character and checks PoB's folder is unchanged.
 - **Leveling companion:** `src/shared/client-log.ts` reads log lines and keeps the run (tested by
   `tests/client-log.test.ts`). `src/main/leveling.ts` finds Client.txt (standalone install, or Steam libraries from
   `libraryfolders.vdf`), reads its end at start and new lines once a second, and saves the run and notes in

@@ -23,6 +23,8 @@
     "background:exe": "node tests/background.mjs \"release/win-unpacked/Exile Toolbelt 2.exe\"",
     "click-away": "npm run build && node tests/click-away.mjs",
     "leveling": "npm run build && node tests/leveling.mjs",
+    "character": "npm run build && node tests/character.mjs",
+    "character:exe": "node tests/character.mjs \"release/win-unpacked/Exile Toolbelt 2.exe\"",
     "hotkeys": "npm run build && node tests/hotkeys.mjs",
     "hotkeys:exe": "node tests/hotkeys.mjs \"release/win-unpacked/Exile Toolbelt 2.exe\""
   },
@@ -82,6 +84,12 @@
         "owner": "Physii",
         "repo": "exile-toolbelt-2",
         "releaseType": "release"
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "static/pob",
+        "to": "pob"
       }
     ]
   },

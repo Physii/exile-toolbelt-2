@@ -18,6 +18,8 @@ const DEFAULTS: Settings = {
   hideOnClickAway: false,
   clientLog: '',
   showStrip: false,
+  pobPath: '',
+  mainSkills: {},
 };
 
 const file = () => path.join(app.getPath('userData'), 'settings.json');
