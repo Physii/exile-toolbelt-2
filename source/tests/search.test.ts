@@ -144,3 +144,18 @@ test('trade site links go to PoE 2\'s trade site', () => {
   const orb = parseItem(text('Item Class: Stackable Currency', 'Rarity: Currency', 'Divine Orb', '--------', 'Stack Size: 1/20'))!;
   assert.equal(tradeUrl(orb, 'Standard'), 'https://www.pathofexile.com/trade2/exchange/poe2/Standard');
 });
+
+test('a crafting base can be searched for room to add mods', () => {
+  // The ring has 1 prefix and 3 suffixes, so two prefixes are open.
+  const [similar, base] = build(items.ring)!.presets;
+  const open = find(similar, 'Open prefixes: 2 or more');
+  assert.deepEqual([open.on, open.ids, open.min], [false, ['pseudo.pseudo_number_of_empty_prefix_mods'], 2]);
+  assert.ok(!similar.filters.some((f) => f.label.startsWith('Open suffixes')));
+  find(base, 'Open prefixes').on = true;
+  assert.deepEqual(query(base).stats[0].filters, [{ id: 'pseudo.pseudo_number_of_empty_prefix_mods', value: { min: 2 } }]);
+  // A magic mace with one prefix and one suffix is full.
+  assert.ok(!build(items.magicMace)!.presets[0].filters.some((f) => f.label.startsWith('Open ')));
+  // Desecrated mods are counted too.
+  const desecrated = find(build(items.crossbow)!.presets[0], 'Desecrated modifiers: 1 or more');
+  assert.equal(desecrated.ids![0], 'pseudo.pseudo_number_of_desecrated_mods');
+});

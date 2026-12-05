@@ -40,6 +40,13 @@ async function main() {
   console.log(`ok: ${maps.total} tier 14 waystones with 75% or more drop chance, ${maps.listings.length} rows`);
   show(maps);
 
+  // A crafting base: rings with two open prefixes.
+  const [, ringBase] = build(items.ring).presets;
+  const room = { ...ringBase, filters: ringBase.filters.map((f) => ({ ...f, on: f.label.startsWith('Open prefixes') })), type: undefined, category: 'accessory.ring' };
+  const rings = await searchListings({ kind: 'items', league, query: searchQuery(room, 'any') });
+  assert.ok(rings.total > 0);
+  console.log(`ok: ${rings.total} rings with two or more open prefixes`);
+
   const { bulk } = build('Item Class: Stackable Currency\nRarity: Currency\nDivine Orb\n--------\nStack Size: 1/20');
   const offers = await searchListings({ kind: 'bulk', league, want: bulk, have: 'exalted', status: 'any' }); // before launch, few sellers are online
   assert.ok(offers.listings.length > 0);

@@ -159,6 +159,29 @@ function merged(mods: Mod[]): Mod[] {
 
 // ---- The whole search ----
 
+/**
+ * Room left on a magic or rare item, and its desecrated modifiers, from the headers of an advanced copy (Ctrl+Alt+C),
+ * such as { Prefix Modifier "Hale" (Tier: 8) }. The trade site counts these too.
+ */
+function affixFilters(lines: string[], rarity: string): Filter[] {
+  const headers = lines.filter((l) => l.startsWith('{ ') && l.endsWith('}'));
+  const most = rarity === 'Rare' ? 3 : rarity === 'Magic' ? 1 : 0;
+  if (!most || !headers.length) return [];
+  const count = (re: RegExp) => headers.filter((h) => re.test(h)).length;
+  const prefixes = count(/Prefix Modifier/);
+  const suffixes = count(/Suffix Modifier/);
+  const unrevealed = count(/Unrevealed/);
+  const desecrated = count(/Desecrated/);
+  const worked = ['Worked out from the mods'];
+  const row = (label: string, id: string, min: number): Filter => ({ label, tags: worked, on: false, min, ids: [id] });
+  return [
+    ...(most - prefixes > 0 ? [row(`Open prefixes: ${most - prefixes} or more`, 'pseudo.pseudo_number_of_empty_prefix_mods', most - prefixes)] : []),
+    ...(most - suffixes > 0 ? [row(`Open suffixes: ${most - suffixes} or more`, 'pseudo.pseudo_number_of_empty_suffix_mods', most - suffixes)] : []),
+    ...(desecrated ? [{ ...row(`Desecrated modifiers: ${desecrated} or more`, 'pseudo.pseudo_number_of_desecrated_mods', desecrated), extra: true }] : []),
+    ...(unrevealed ? [row(`Unrevealed modifiers: ${unrevealed} or more`, 'pseudo.pseudo_number_of_unrevealed_mods', unrevealed)] : []),
+  ];
+}
+
 const chip = (label: string, path: [string, string], extra: Partial<Filter>): Filter =>
   ({ label, tags: [], on: true, chip: true, path, ...extra });
 
@@ -268,13 +291,15 @@ export function searchBuilder(data: TradeData) {
     // Every mod on the item starts ticked, except on waystones, where they rarely matter, and socketed runes, which can be swapped.
     const rows = found.map((mod) => ({ mod, filter: { ...modFilter(mod), on: !isMap && mod.type !== 'rune' } }));
     const sums = category && !/Map|Jewel|Flask/.test(category) ? totals(found) : [];
+    // A crafting base is worth more with room for another mod, so these are in both searches.
+    const room = isMap || !item.identified ? [] : affixFilters(lines, item.rarity);
 
     const categoryId = category && !BASE_MATTERS.includes(category) ? CATEGORY_IDS[category] : undefined;
     const similar: SearchPreset = {
       name: 'Similar items', rarity: 'nonunique',
       ...(categoryId ? { category: categoryId, categoryName: category } : ofBase),
       // On maps, what drops matters more than the mods.
-      filters: [...about({ itemLevel: isCluster }), ...(isMap ? [...props, ...rows.map((r) => r.filter)] : [...rows.map((r) => r.filter), ...props]), ...sums]
+      filters: [...about({ itemLevel: isCluster }), ...(isMap ? [...props, ...rows.map((r) => r.filter)] : [...rows.map((r) => r.filter), ...props]), ...room, ...sums]
         .sort(extrasLast),
     };
     // For crafting: the base itself, with only the mods that crafting keeps.
@@ -284,7 +309,7 @@ export function searchBuilder(data: TradeData) {
     }));
     const crafting: SearchPreset = {
       name: 'Base item', ...ofBase, rarity: 'nonunique',
-      filters: [...about({ itemLevel: true, influence: true }), ...kept, ...(isMap ? props.map((f) => ({ ...f, on: false })) : [])],
+      filters: [...about({ itemLevel: true, influence: true }), ...kept, ...room.map((f) => ({ ...f })), ...(isMap ? props.map((f) => ({ ...f, on: false })) : [])],
     };
     const hasMods = item.identified && found.some((m) => m.type === 'explicit' || m.type === 'crafted' || m.type === 'fractured');
     return { presets: hasMods ? [similar, crafting] : [crafting], unknown };
