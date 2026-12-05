@@ -389,3 +389,20 @@ html.strip-page, html.strip-page body { background: transparent; }
 .strip-clock { color: var(--accent) !important; }
 .strip-note { max-width: 620px; padding: 1px 10px; border-radius: 5px; background: rgb(23 25 24 / .72); font-size: 14px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- Selling ---- */
+
+.sell { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 8px; }
+.copy-note { display: inline-flex; gap: 6px; align-items: baseline; padding: 2px 9px; font-weight: 400; }
+.copy-note code { font: 14px 'Alegreya Sans', sans-serif; color: var(--muted); background: none; padding: 0; }
+.copy-note.copied, .copy-note.copied code { color: var(--accent); }
+.exchange-ratio { flex-basis: 100%; }
+
+/* ---- Exchange calculator ---- */
+
+.calc { max-width: 720px; padding: 18px 4px; display: flex; flex-direction: column; gap: 14px; }
+.calc-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.calc-amount { width: 110px; }
+.calc-row select { min-width: 200px; }
+.calc-out { display: flex; flex-direction: column; gap: 6px; }
+.calc-result { font: 500 28px/1.2 var(--title); }

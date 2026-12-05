@@ -24,7 +24,7 @@ async function main() {
     const log = (name) => async (value) => { calls.push([name, value]); };
     let answer;
     contextBridge.exposeInMainWorld('toolbelt', {
-      popupSize: log('size'), openTool: log('tool'), lookUp: log('lookup'), hide: log('hide'),
+      popupSize: log('size'), copy: log('copy'), openTool: log('tool'), lookUp: log('lookup'), hide: log('hide'),
       getSettings: async () => ({ settings, failedHotkeys: [] }),
       saveSettings: async (p) => { calls.push(['save', p]); settings = { ...settings, ...p }; return { settings, failedHotkeys: [] }; },
       searchListings: (r) => { calls.push(['search', r]); return new Promise((done, fail) => { answer = { done, fail }; }); },
@@ -162,9 +162,11 @@ async function main() {
 
   const orbText = 'Item Class: Stackable Currency\nRarity: Currency\nDivine Orb\n--------\nStack Size: 3/20';
   await send({ id: 2, search: build(orbText), item: { ...item, name: 'Divine Orb', baseType: 'Divine Orb', rarity: 'Currency', stack: 3, quality: 0, itemLevel: undefined },
-    league: 'Forbidden Rites', exact: [{ name: 'Divine Orb', chaos: 450, divine: 1 }], other: [], ...links });
+    league: 'Forbidden Rites', exact: [{ name: 'Divine Orb', chaos: 450, divine: 1 }], other: [], divineInChaos: 450, ...links });
   await sleep(200);
-  assert.ok((await calls('size')).at(-1) < 300);
+  assert.ok((await calls('size')).at(-1) < 330);
+  const sell = async () => (await run(`document.querySelector('.card .sell')?.innerText`))?.replace(/\s+/g, ' ').trim();
+  assert.equal(await sell(), 'List it Match ~b/o 1 divine Sell fast ~b/o 405 exalted Currency Exchange: 1 for 450 ex');
   await run(`document.querySelector('.search-bar .primary').click()`);
   assert.deepEqual((await calls('search')).at(-1), { kind: 'bulk', league: 'Forbidden Rites', want: 'divine', have: 'exalted', status: 'any' });
   await run(`fake.answer(${JSON.stringify({ id: 'x', total: 60, more: false, listings: [
@@ -173,6 +175,18 @@ async function main() {
   for (const words of ['448 ex each', '899 ex for 2', 'Stock']) assert.ok((await shown()).includes(words), words);
   await shot('panel-currency');
   console.log('ok: currency opens a short card, and Search shows bulk offers');
+
+  // Anything with a price gets notes to list it, and currency a ratio for the Currency Exchange.
+  const runeText = ['Item Class: Socketable', 'Rarity: Currency', 'Adept Rune', '--------', 'Stack Size: 1/10'].join('\n');
+  await send({ id: 7, search: build(runeText), item: { ...item, name: 'Adept Rune', baseType: 'Adept Rune', rarity: 'Currency', itemClass: 'Socketable', stack: 1, quality: 0, itemLevel: undefined },
+    league: 'Forbidden Rites', exact: [{ name: 'Adept Rune', chaos: 41.8, divine: 0.093 }], other: [], divineInChaos: 450, ...links });
+  await sleep(200);
+  assert.equal(await sell(), 'List it Match ~b/o 42 exalted Sell fast ~b/o 38 exalted Currency Exchange: 1 for 42 ex');
+  await run(`document.querySelector('.card .copy-note').click()`);
+  await sleep(100);
+  assert.deepEqual((await calls('copy')).at(-1), '~b/o 42 exalted');
+  await shot('panel-sell');
+  console.log('ok: a priced item has price notes to copy, and currency a Currency Exchange ratio');
 
   const count = (await calls('search')).length;
   await send({ id: 3, item, search, exact: [], other: [], message: 'Can\'t reach the price server.' });

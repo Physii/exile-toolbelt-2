@@ -175,6 +175,17 @@ try {
     for (let i = 0; i < 80; i++, await sleep(250)) if (await check()) return;
     throw new Error(`Timed out waiting for ${what}`);
   };
+  // The exchange calculator uses poe.ninja's live currency prices.
+  await panel(`document.querySelector('[data-tab=market]').click()`);
+  await panel(`[...document.querySelectorAll('#categories button')].find((b) => b.innerText === 'Exchange calculator').click()`);
+  await until(() => panel(`!!document.querySelector('.calc-result')`), 'the exchange calculator');
+  await panel(`(() => { const a = document.querySelector('.calc-amount'); a.value = '3'; a.dispatchEvent(new Event('input')); })()`);
+  const calc = await panel(`document.querySelector('.calc-out').innerText`);
+  const [converted] = calc.split(/\r?\n/);
+  assert.match(converted, /^[\d,.]+ Exalted Orb$/);
+  assert.match(calc, /On the Currency Exchange, that's about 1 Divine Orb for \d+ Exalted Orb\./);
+  console.log(`ok: the exchange calculator: 3 divines = ${converted}`);
+
   // The search builder
   const regexFile = (...parts) => path.join(profile, 'Regex', ...parts);
   const savedSearch = (...parts) => (fs.existsSync(regexFile(...parts)) ? JSON.parse(fs.readFileSync(regexFile(...parts), 'utf8')) : undefined);

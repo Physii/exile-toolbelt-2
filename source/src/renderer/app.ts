@@ -1,8 +1,9 @@
-import { wikiSearch } from '../shared/item.ts';
+import { isStackable, wikiSearch } from '../shared/item.ts';
+import { convert, priceNote, ratio } from '../shared/exchange.ts';
 import { searchQuery, searchUrl } from '../shared/search.ts';
 import { customId, isWebUrl, TOOLS } from '../shared/tools.ts';
 import type {
-  Catalog, CheckResult, Filter, Listing, ListingsPage, ListingStatus, Prices, Row, SearchForm, SearchPreset, Settings, SettingsPatch, ToolsState, UpdateState,
+  Catalog, CheckResult, Filter, Item, Listing, ListingsPage, ListingStatus, Prices, Row, SearchForm, SearchPreset, Settings, SettingsPatch, ToolsState, UpdateState,
 } from '../shared/types.ts';
 import { $, api, drawIcons, el, errorText, format, icon, note, priceText } from './dom.ts';
 import { setupNotes } from './notes.ts';
@@ -53,6 +54,7 @@ function checkCard(r: CheckResult, onClose?: () => void, pick?: UniquePick): HTM
     if (best.change != null) card.append(el('p', { class: 'note' }, `${changeText(best.change)} over 7 days`));
     if (r.exact.length > 1) card.append(el('p', { class: 'note' }, 'The price depends on which version you have.'));
     if (best.lowConfidence) card.append(el('p', { class: 'note' }, 'Few of these are for sale, so check the price on the trade site.'));
+    card.append(sellLine(best, item, r.divineInChaos));
   }
   // An unidentified unique lists every unique on its base with its art, so it can be matched to the item by eye.
   // Ones poe.ninja has no price for come last, from the game's own list.
@@ -92,6 +94,37 @@ function checkCard(r: CheckResult, onClose?: () => void, pick?: UniquePick): HTM
       el('button', { onclick: () => void api.lookUp(wikiUrl) }, 'Open wiki')));
   }
   return card;
+}
+
+/** A note to price it in the stash, and for currency, the ratio to ask on the Currency Exchange. */
+function sellLine(best: Row, item: Item, divine?: number): HTMLElement {
+  const copyButton = (text: string, label: string) => {
+    const b = el('button', { class: 'copy-note', title: `Copy ${text}` }, label, el('code', {}, text));
+    b.addEventListener('click', () => {
+      void api.copy(text).then(() => {
+        b.classList.add('copied');
+        setTimeout(() => b.classList.remove('copied'), 1200);
+      });
+    });
+    return b;
+  };
+  const match = priceNote(best.chaos, divine);
+  const fast = priceNote(best.chaos, divine, true);
+  const box = el('div', { class: 'sell' });
+  if (match) {
+    box.append(el('span', { class: 'note' }, 'List it'), copyButton(match, 'Match'));
+    if (fast && fast !== match) box.append(copyButton(fast, 'Sell fast'));
+  }
+  if (isStackable(item) && best.name !== 'Exalted Orb') {
+    // Sell for exalts, or for divines when it's worth more than one.
+    const inDivines = !!divine && best.chaos >= divine && best.name !== 'Divine Orb';
+    const [give, get] = ratio(inDivines ? convert(1, best.chaos, divine!) : best.chaos);
+    if (give && get) {
+      box.append(el('span', { class: 'note exchange-ratio' },
+        `Currency Exchange: ${give} for ${get} ${inDivines ? 'div' : 'ex'}`));
+    }
+  }
+  return box;
 }
 
 // ---- In-game price panel: price and search filters, then live listings once you search ----
@@ -438,6 +471,8 @@ function showTab(name: string) {
 // ---- Market ----
 
 const WATCHLIST = 'watchlist';
+const EXCHANGE = 'exchange';
+const calc = { amount: '1', from: 'Divine Orb', to: 'Exalted Orb' };
 let catalog: Catalog | undefined;
 let category = 'Currency';
 let heat = false;
@@ -452,7 +487,7 @@ function renderCategories() {
     onclick: () => { category = type; renderCategories(); void loadMarket(true); },
     attrs: { 'aria-current': String(type === category) },
   }, ...label);
-  const out: Node[] = [button(WATCHLIST, icon('star'), 'Watchlist')];
+  const out: Node[] = [button(WATCHLIST, icon('star'), 'Watchlist'), button(EXCHANGE, 'Exchange calculator')];
   let group = '';
   for (const c of catalog?.categories ?? []) {
     if (c.group !== group) out.push(el('h3', {}, (group = c.group)));
@@ -472,7 +507,7 @@ async function loadMarket(changedList = false) {
       fillLeagues();
     }
     const watched = settings.watchlist;
-    const types = category === WATCHLIST ? [...new Set(watched.map((w) => w.type))] : [category];
+    const types = category === WATCHLIST ? [...new Set(watched.map((w) => w.type))] : category === EXCHANGE ? ['Currency'] : [category];
     const results = await Promise.allSettled(types.map((t) => api.prices(t)));
     if (request !== marketRequest) return;
     const failed = results.filter((r) => r.status === 'rejected');
@@ -525,7 +560,56 @@ function sparkline(data: (number | null)[] = []): Node | undefined {
   return svg;
 }
 
+/** Converts an amount of one currency into another at poe.ninja's prices, with a ratio for the Currency Exchange. */
+function renderExchange() {
+  $('market-note').textContent = marketData.note;
+  const rows = marketData.rows.map(({ row }) => row).filter((r) => r.chaos > 0).sort((a, b) => b.chaos - a.chaos);
+  if (!rows.length) return;
+  const priceOf = (name: string) => rows.find((r) => r.name === name)?.chaos;
+  if (!priceOf(calc.from)) calc.from = rows[0].name;
+  if (!priceOf(calc.to)) calc.to = rows.find((r) => r.name !== calc.from)!.name;
+  const pick = (value: string, label: string) => {
+    const select = el('select', { attrs: { 'aria-label': label } }, ...rows.map((r) => el('option', { attrs: { value: r.name } }, r.name)));
+    select.value = value;
+    return select;
+  };
+  const amount = el('input', { class: 'calc-amount', attrs: { inputmode: 'decimal', 'aria-label': 'Amount' } });
+  amount.value = calc.amount;
+  const from = pick(calc.from, 'Currency you have');
+  const to = pick(calc.to, 'Currency you want');
+  const swap = el('button', { attrs: { 'aria-label': 'Swap them' }, title: 'Swap them' }, '⇄');
+  const out = el('div', { class: 'calc-out', attrs: { role: 'status' } });
+  const show = () => {
+    Object.assign(calc, { amount: amount.value, from: from.value, to: to.value });
+    const n = Number(amount.value.replace(/,/g, ''));
+    const [a, b] = [priceOf(from.value)!, priceOf(to.value)!];
+    const fmt = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: x >= 100 ? 1 : x >= 1 ? 2 : 4 });
+    if (!(n > 0)) {
+      out.replaceChildren(el('p', { class: 'note' }, 'Type how many you have.'));
+      return;
+    }
+    const [give, get] = ratio(convert(1, a, b));
+    out.replaceChildren(
+      el('p', { class: 'calc-result' }, `${fmt(convert(n, a, b))} ${to.value}`),
+      el('p', { class: 'note' }, `1 ${from.value} = ${fmt(convert(1, a, b))} ${to.value} · 1 ${to.value} = ${fmt(convert(1, b, a))} ${from.value}`),
+      el('p', {}, `On the Currency Exchange, that's about ${give} ${from.value} for ${get} ${to.value}.`),
+      el('p', { class: 'note' }, 'poe.ninja\'s prices come from the Currency Exchange and are about an hour old, so check the live ratio before you trade.'));
+  };
+  for (const input of [amount, from, to]) input.addEventListener('input', show);
+  swap.addEventListener('click', () => {
+    [from.value, to.value] = [to.value, from.value];
+    show();
+  });
+  $('market-out').replaceChildren(el('div', { class: 'calc' },
+    el('div', { class: 'calc-row' }, amount, from, swap, to), out));
+  show();
+}
+
 function renderMarket(warn = false) {
+  if (category === EXCHANGE) {
+    renderExchange();
+    return;
+  }
   const { divine } = marketData;
   const q = $<HTMLInputElement>('search').value.trim().toLowerCase();
   const showLow = $<HTMLInputElement>('low').checked || category === WATCHLIST;
