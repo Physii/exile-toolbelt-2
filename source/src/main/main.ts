@@ -215,7 +215,7 @@ async function priceCheck() {
   const search = searchFor(text);
   const start: CheckResult = { id, search, loading: true, item: parseItem(text), exact: [], other: [] };
   openPopup(start, anchor);
-  void checkItem(text, settings.league).then((result) => {
+  void checkItem(text, settings.league, search?.uniques?.map(([name]) => name)).then((result) => {
     if (id !== checkId) return;
     // Live listings show the price, so a missing average doesn't need explaining.
     const hasPrice = result.exact.length > 0 || result.other.length > 0;
@@ -316,8 +316,8 @@ function registerIpc() {
     return prices(league, type);
   });
   handle('check-text', async (_e, text: string) => {
-    const result = await checkItem(text, settings.league);
     const search = searchFor(text);
+    const result = await checkItem(text, settings.league, search?.uniques?.map(([name]) => name));
     if (search?.presets.length && result.league) result.tradeUrl = searchUrl(search.presets[0], result.league, 'securable');
     return result;
   });
@@ -428,7 +428,7 @@ if (!app.requestSingleInstanceLock()) {
     createPanel();
     tools = createTools(panel, () => settings.links, () => {
       const league = settings.league || currentLeague;
-      return league ? `${TRADE}/search/${encodeURIComponent(league)}` : TRADE;
+      return league ? `${TRADE}/search/poe2/${encodeURIComponent(league)}` : TRADE;
     });
     popup = appWindow({ width: POPUP_WIDTH, height: 200, resizable: false }, 'check');
     updates = createUpdates({

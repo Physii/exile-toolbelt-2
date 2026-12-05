@@ -52,14 +52,20 @@ function checkCard(r: CheckResult, onClose?: () => void, pick?: UniquePick): HTM
     if (best.change != null) card.append(el('p', { class: 'note' }, `${changeText(best.change)} over 7 days`));
     if (r.exact.length > 1) card.append(el('p', { class: 'note' }, 'The price depends on which version you have.'));
     if (best.lowConfidence) card.append(el('p', { class: 'note' }, 'Few of these are for sale, so check the price on the trade site.'));
-  } else if (r.other.length) {
+  }
+  // An unidentified unique lists every unique on its base with its art, so it can be matched to the item by eye.
+  // Ones poe.ninja has no price for come last, from the game's own list.
+  const priced = [...(r.exact.length > 1 ? r.exact : []), ...r.other];
+  const unpriced = isUnknownUnique && !r.exact.length
+    ? (r.search?.uniques ?? []).filter(([name]) => !priced.some((p) => p.name === name)).map(([name, icon]): Row => ({ name, icon, chaos: NaN }))
+    : [];
+  const variants = [...priced, ...unpriced].slice(0, isUnknownUnique ? undefined : 6);
+  if (!best && variants.length) {
     card.append(el('p', {}, item?.viscera ? 'Average price of parts with each stat:'
       : isUnknownUnique ? (pick ? 'Uniques on this base. Pick one to search for it:' : 'Uniques on this base:')
         : 'No price for this exact version. These are the closest:'));
   }
 
-  // An unidentified unique lists every unique on its base with its art, so it can be matched to the item by eye.
-  const variants = [...(r.exact.length > 1 ? r.exact : []), ...r.other].slice(0, isUnknownUnique ? undefined : 6);
   if (variants.length) {
     const label = (v: Row) => (isUnknownUnique ? v.name : v.detail) || v.name;
     card.append(el('ul', { class: isUnknownUnique ? 'uniques' : undefined }, ...variants.map((v) => {
@@ -153,7 +159,7 @@ function listingRow(l: Listing): HTMLElement {
 /** Nothing is searched until the user asks. `fit` resizes the panel after its content changes. */
 function searchForm(form: SearchForm, check: () => CheckResult, fit: () => void) {
   let preset: SearchPreset | undefined = form.presets[0];
-  let have: 'chaos' | 'divine' = form.bulk === 'chaos' ? 'divine' : 'chaos';
+  let have: 'exalted' | 'divine' = form.bulk === 'exalted' ? 'divine' : 'exalted';
   let showExtra = false;
   let waiting = false; // for the league
   let request = 0;
@@ -290,7 +296,7 @@ function searchForm(form: SearchForm, check: () => CheckResult, fit: () => void)
   };
 
   const tabs = form.bulk
-    ? form.bulk !== 'chaos' && form.bulk !== 'divine' && choices([['Pay with chaos', 'chaos'], ['Pay with divines', 'divine']],
+    ? form.bulk !== 'exalted' && form.bulk !== 'divine' && choices([['Pay with exalts', 'exalted'], ['Pay with divines', 'divine']],
       have, (value) => { have = value as typeof have; }, 'What to pay with')
     : form.presets.length > 1 && choices(form.presets.map((p) => [p.name, p]), preset, (value) => {
       preset = value;
@@ -484,7 +490,7 @@ async function loadMarket(changedList = false) {
       failed.length && `${failed.length} of ${results.length} lists didn't load.`,
     ].filter(Boolean).join(' ');
     marketData = { rows, divine: loaded[0]?.data.divineInChaos, note: warnings || (loaded.length ? `Updated ${time}.` : '') };
-    if (marketData.divine) $('divine').textContent = `1 div = ${format(marketData.divine)} chaos`;
+    if (marketData.divine) $('divine').textContent = `1 div = ${format(marketData.divine)} ex`;
     $('league').textContent = settings.league || catalog.leagues[0] || '';
     renderMarket(!!warnings);
   } catch (err) {
@@ -575,7 +581,7 @@ function priceTable(list: typeof marketData.rows, divine?: number): HTMLElement 
   const watched = new Set(settings.watchlist.map((w) => watchKey(w.type, w)));
   const usesVolume = list.some(({ row }) => row.volume != null);
   const usesListings = list.some(({ row }) => row.listings != null);
-  const tradedLabel = usesVolume && usesListings ? 'Volume or listings' : usesVolume ? 'Volume (chaos)' : 'Listings';
+  const tradedLabel = usesVolume && usesListings ? 'Volume or listings' : usesVolume ? 'Volume (ex)' : 'Listings';
 
   const body = list.map(({ row, type }) => {
     const key = watchKey(type, row);
@@ -623,7 +629,7 @@ function heatmap(list: typeof marketData.rows, divine?: number): HTMLElement[] {
     const tile = el('button', { class: `b${heatStep(row.change)}`, onclick: () => openWiki(row) },
       el('b', {}, changeText(row.change) || 'No trend'), el('span', {}, row.name));
     const show = () => {
-      const amount = row.volume != null ? `${format(row.volume)} chaos traded` : `${format(row.listings ?? 0)} listed`;
+      const amount = row.volume != null ? `${format(row.volume)} ex traded` : `${format(row.listings ?? 0)} listed`;
       tip.replaceChildren(el('b', {}, priceText(row.chaos, divine)), row.name, row.detail ? ` (${row.detail})` : '',
         el('br'), `${changeText(row.change) || 'No trend'} over 7 days`, el('br'), amount);
       tip.hidden = false;

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-app.setName('Exile Toolbelt');
+app.setName('Exile Toolbelt 2');
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'toolbelt-trade-')));
 const load = (name) => import(`file://${path.resolve('dist', name).replaceAll('\\', '/')}`);
 
@@ -20,29 +20,30 @@ async function main() {
   console.log('ok: leagues:', leagues.join(', '));
   const [league] = leagues;
 
-  // The bow from the first screenshot of the price panel.
-  const { presets } = build(['Item Class: Bows', 'Rarity: Unique', 'Widowhail', 'Crude Bow', '--------',
-    'Physical Damage: 5-13', 'Critical Strike Chance: 5.00%', 'Attacks per Second: 1.40', '--------', 'Item Level: 84', '--------',
-    '{ Unique Modifier }', '208(150-250)% increased bonuses gained from Equipped Quiver'].join('\r\n'));
-  const request = { kind: 'items', league, query: searchQuery(presets[0], 'securable') };
+  const items = await import(`file://${path.resolve('dist', 'test-items.mjs').replaceAll('\\', '/')}`);
+  // A rare bow: similar bows with its mods.
+  const bow = build(items.bow).presets[0];
+  for (const f of bow.filters) if (!f.chip) f.on = /Lightning Damage|Fire Damage/.test(f.label); // two mods, so something is found
+  const request = { kind: 'items', league, query: searchQuery(bow, 'any') };
   const found = await searchListings(request);
   assert.ok(found.total > 0 && found.listings.length > 0);
-  console.log(`ok: ${found.total} Widowhails with a good quiver roll, ${found.listings.length} rows`);
+  console.log(`ok: ${found.total} bows with that lightning and fire damage, ${found.listings.length} rows`);
   show(found);
   assert.equal(await searchListings(request), found);
   console.log('ok: the same search again uses the first answer');
   if (found.more) console.log(`ok: More found ${(await moreListings(found.id)).listings.length} more rows`);
 
-  // A captured beast: its first name is random, and the kind of beast comes after it.
-  const beast = build(['Item Class: Stackable Currency', 'Rarity: Rare', 'Assaultcrawl', 'Vivid Vulture', '--------',
-    'Item Level: 83', '--------', 'Right-click to add this to your bestiary.'].join('\r\n'));
-  const beasts = await searchListings({ kind: 'items', league, query: searchQuery(beast.presets[0], 'securable') });
-  assert.ok(beasts.total > 0 && beasts.listings.length > 0);
-  console.log(`ok: ${beasts.total} Vivid Vultures, ${beasts.listings.length} rows`);
+  // A waystone: same tier, with at least its drop chance.
+  const waystone = build(items.waystone).presets[0];
+  const maps = await searchListings({ kind: 'items', league, query: searchQuery(waystone, 'any') });
+  assert.ok(maps.total > 0 && maps.listings.length > 0);
+  console.log(`ok: ${maps.total} tier 14 waystones with 75% or more drop chance, ${maps.listings.length} rows`);
+  show(maps);
 
   const { bulk } = build('Item Class: Stackable Currency\nRarity: Currency\nDivine Orb\n--------\nStack Size: 1/20');
-  const offers = await searchListings({ kind: 'bulk', league, want: bulk, have: 'chaos', status: 'online' });
-  console.log(`ok: ${offers.total} offers for Divine Orbs, ${offers.listings.length} rows`);
+  const offers = await searchListings({ kind: 'bulk', league, want: bulk, have: 'exalted', status: 'any' }); // before launch, few sellers are online
+  assert.ok(offers.listings.length > 0);
+  console.log(`ok: ${offers.total} offers for Divine Orbs paid in exalts, ${offers.listings.length} rows`);
   show(offers);
 }
 

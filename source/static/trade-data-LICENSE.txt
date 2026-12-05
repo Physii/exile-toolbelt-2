@@ -1,5 +1,5 @@
-static/trade-data.json is adapted from Awakened PoE Trade
-https://github.com/SnosMe/awakened-poe-trade
+static/trade-data.json is adapted from Exiled Exchange 2
+https://github.com/Kvan7/Exiled-Exchange-2
 
 MIT License
 

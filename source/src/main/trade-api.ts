@@ -4,7 +4,7 @@
 // - Requests stay within the limits GGG sends. If it or Cloudflare refuses one, this waits and never works around it.
 // - The session is separate and signed out, so no Path of Exile login is ever sent. It keeps Toolbelt's real name.
 import { session } from 'electron';
-import { bulkListings, itemListings, tradeLeagues } from '../shared/listings.ts';
+import { bulkListings, itemListings } from '../shared/listings.ts';
 import { RateLimit } from '../shared/rate-limit.ts';
 import type { Listing, ListingsPage, ListingsRequest } from '../shared/types.ts';
 
@@ -74,7 +74,7 @@ async function nextPage(search: NonNullable<typeof last>): Promise<ListingsPage>
   while (search.next < Math.min(end, search.ids.length)) {
     const ids = search.ids.slice(search.next, search.next + PER_REQUEST);
     try {
-      found.push(...(await ask('fetch', `/api/trade/fetch/${ids.map(encodeURIComponent).join(',')}?query=${encodeURIComponent(search.id)}`)).result);
+      found.push(...(await ask('fetch', `/api/trade2/fetch/${ids.map(encodeURIComponent).join(',')}?query=${encodeURIComponent(search.id)}&realm=poe2`)).result);
     } catch (err) {
       if (!found.length) throw err;
       break; // show what's here. More picks up from the same place.
@@ -94,7 +94,7 @@ export async function searchListings(request: ListingsRequest): Promise<Listings
   const league = encodeURIComponent(request.league);
   let page: ListingsPage;
   if (request.kind === 'bulk') {
-    const data = await ask('exchange', `/api/trade/exchange/${league}`, {
+    const data = await ask('exchange', `/api/trade2/exchange/poe2/${league}`, {
       engine: 'new',
       query: { status: { option: request.status }, have: [request.have], want: [request.want] },
       sort: { have: 'asc' },
@@ -103,7 +103,7 @@ export async function searchListings(request: ListingsRequest): Promise<Listings
     last = undefined;
     page = { id: data.id, total: data.total ?? listings.length, listings, more: false };
   } else {
-    const data = await ask('search', `/api/trade/search/${league}`, { query: request.query, sort: { price: 'asc' } });
+    const data = await ask('search', `/api/trade2/search/poe2/${league}`, { query: request.query, sort: { price: 'asc' } });
     const search = { id: data.id, total: data.total ?? 0, ids: data.result ?? [], next: 0 };
     page = await nextPage(search);
     last = search;
@@ -125,8 +125,9 @@ export function currentLeagues(): Promise<string[]> {
   if (!leagues || Date.now() - leagues.at > 60 * KEEP) {
     const entry = {
       at: Date.now(),
-      job: ask('leagues', '/api/leagues?type=main&realm=pc').then((list) => {
-        const names = tradeLeagues(list);
+      job: ask('leagues', '/api/trade2/data/leagues').then((list) => {
+        // Already in order, current league first.
+        const names = (list.result as { id: string; realm: string }[]).filter((l) => l.realm === 'poe2').map((l) => l.id);
         if (!names.length) throw new Error('GGG\'s league list was empty.');
         return names;
       }),

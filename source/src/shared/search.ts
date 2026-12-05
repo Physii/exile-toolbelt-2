@@ -4,36 +4,38 @@ import { ARMOUR, modReader, WEAPON, type Mod, type TradeData } from './mods.ts';
 import type { Filter, Item, ListingStatus, SearchForm, SearchPreset } from './types.ts';
 
 const CATEGORY_IDS: Record<string, string> = {
-  'Abyss Jewel': 'jewel.abyss', Amulet: 'accessory.amulet', Belt: 'accessory.belt', 'Body Armour': 'armour.chest',
-  Boots: 'armour.boots', Bow: 'weapon.bow', Claw: 'weapon.claw', 'Cluster Jewel': 'jewel.cluster', Dagger: 'weapon.dagger',
-  Flask: 'flask', Gloves: 'armour.gloves', Helmet: 'armour.helmet', Jewel: 'jewel', 'One-Handed Axe': 'weapon.oneaxe',
-  'One-Handed Mace': 'weapon.onemace', 'One-Handed Sword': 'weapon.onesword', Quiver: 'armour.quiver',
-  Ring: 'accessory.ring', 'Rune Dagger': 'weapon.runedagger', Sceptre: 'weapon.sceptre', Shield: 'armour.shield',
-  Staff: 'weapon.staff', 'Two-Handed Axe': 'weapon.twoaxe', 'Two-Handed Mace': 'weapon.twomace',
-  'Two-Handed Sword': 'weapon.twosword', Wand: 'weapon.wand', Warstaff: 'weapon.warstaff',
+  Amulet: 'accessory.amulet', Belt: 'accessory.belt', Ring: 'accessory.ring',
+  'Body Armour': 'armour.chest', Boots: 'armour.boots', Gloves: 'armour.gloves', Helmet: 'armour.helmet',
+  Quiver: 'armour.quiver', Shield: 'armour.shield', Focus: 'armour.focus', Buckler: 'armour.buckler',
+  Bow: 'weapon.bow', Crossbow: 'weapon.crossbow', Claw: 'weapon.claw', Dagger: 'weapon.dagger', Spear: 'weapon.spear',
+  Flail: 'weapon.flail', 'One Hand Axe': 'weapon.oneaxe', 'One Hand Mace': 'weapon.onemace', 'One Hand Sword': 'weapon.onesword',
+  'Two Hand Axe': 'weapon.twoaxe', 'Two Hand Mace': 'weapon.twomace', 'Two Hand Sword': 'weapon.twosword',
+  Warstaff: 'weapon.warstaff', Talisman: 'weapon.talisman', Wand: 'weapon.wand', Sceptre: 'weapon.sceptre', Staff: 'weapon.staff',
+  Jewel: 'jewel', Flask: 'flask', Charm: 'flask.charm', Map: 'map.waystone', TowerAugment: 'map.tablet', Relic: 'sanctum.relic',
 };
 const SLOT_NAMES = { head: 'Any head', body: 'Any torso', arm: 'Any upper limb', leg: 'Any lower limb' };
 /** Their base decides what they are, so similar items must share it. */
-const BASE_MATTERS = ['Cluster Jewel', 'Flask', 'Jewel', 'Abyss Jewel'];
+const BASE_MATTERS = ['Flask', 'Jewel', 'Charm', 'TowerAugment', 'Relic'];
 const INFLUENCES = ['Shaper', 'Elder', 'Crusader', 'Hunter', 'Redeemer', 'Warlord'];
 const round = (n: number) => Math.round(n * 100) / 100;
 // ---- Stats the trade site adds up for you ----
 
 const ELEMENTS = ['Fire', 'Cold', 'Lightning'];
+// PoE 2's stat names leave out the leading "+", such as "#% to Fire Resistance".
 const TOTALS: { id: string; label: (n: number) => string; parts: (ref: string) => number; needs?: string }[] = [
   {
     id: 'pseudo.pseudo_total_elemental_resistance', label: (n) => `+${n}% total Elemental Resistance`,
-    parts: (ref) => (ref === '+#% to all Elemental Resistances' ? 3
-      : /^\+#% to \w+(?: and \w+)? Resistances?$/.test(ref) ? ELEMENTS.filter((e) => ref.includes(e)).length : 0),
+    parts: (ref) => (/^\+?#% to all Elemental Resistances$/.test(ref) ? 3
+      : /^\+?#% to \w+(?: and \w+)? Resistances?$/.test(ref) ? ELEMENTS.filter((e) => ref.includes(e)).length : 0),
   },
   {
     id: 'pseudo.pseudo_total_chaos_resistance', label: (n) => `+${n}% total Chaos Resistance`,
-    parts: (ref) => (/^\+#% to (?:\w+ and )?Chaos Resistances?$/.test(ref) ? 1 : 0),
+    parts: (ref) => (/^\+?#% to (?:\w+ and )?Chaos Resistances?$/.test(ref) ? 1 : 0),
   },
   {
-    id: 'pseudo.pseudo_total_life', label: (n) => `+${n} total maximum Life`, needs: '+# to maximum Life',
-    parts: (ref) => (ref === '+# to maximum Life' ? 1
-      : /^\+# to (?:all Attributes|Strength(?: and \w+)?)$/.test(ref) ? 0.5 : 0),
+    // Only life lines count. Strength's share of life isn't added, so this is never more than the item really has.
+    id: 'pseudo.pseudo_total_life', label: (n) => `+${n} total maximum Life`,
+    parts: (ref) => (/^\+?# to maximum Life$/.test(ref) ? 1 : 0),
   },
 ];
 
@@ -64,9 +66,9 @@ function properties(text: string, category?: string): Filter[] {
 
   if (category && ARMOUR.includes(category)) {
     return [
-      ...written('Armour', ['armour_filters', 'ar']), ...written('Evasion Rating', ['armour_filters', 'ev']),
-      ...written('Energy Shield', ['armour_filters', 'es']), ...written('Ward', ['armour_filters', 'ward']),
-      ...written('Chance to Block', ['armour_filters', 'block']),
+      ...written('Armour', ['equipment_filters', 'ar']), ...written('Evasion Rating', ['equipment_filters', 'ev']),
+      ...written('Energy Shield', ['equipment_filters', 'es']), ...written('Block chance', ['equipment_filters', 'block']),
+      ...written('Spirit', ['equipment_filters', 'spirit']),
     ];
   }
   if (category && WEAPON.includes(category)) {
@@ -74,35 +76,29 @@ function properties(text: string, category?: string): Filter[] {
       .reduce((sum, m) => sum + (Number(m[1]) + Number(m[2])) / 2, 0);
     const speed = parseFloat(field('Attacks per Second') ?? '') || 0;
     const physical = Math.round(damage('Physical Damage') * speed * 10) / 10;
-    const elemental = Math.round(damage('Elemental Damage') * speed * 10) / 10;
+    // PoE2 can also write each element on its own line, such as "Lightning Damage: 10-273 (lightning)".
+    const elemental = Math.round(['Elemental', 'Fire', 'Cold', 'Lightning'].reduce((sum, e) => sum + damage(`${e} Damage`), 0) * speed * 10) / 10;
     const worked = { extra: true, tags: ['Worked out from damage and attack speed'] };
     return [
-      ...written('Critical Strike Chance', ['weapon_filters', 'crit']), ...written('Attacks per Second', ['weapon_filters', 'aps']),
-      ...(physical && elemental ? add('DPS', round(physical + elemental), ['weapon_filters', 'dps'], worked) : []),
-      ...add('Physical DPS', physical, ['weapon_filters', 'pdps'], worked),
-      ...add('Elemental DPS', elemental, ['weapon_filters', 'edps'], worked),
+      ...written('Critical Hit Chance', ['equipment_filters', 'crit']), ...written('Attacks per Second', ['equipment_filters', 'aps']),
+      ...(physical && elemental ? add('DPS', round(physical + elemental), ['equipment_filters', 'dps'], worked) : []),
+      ...add('Physical DPS', physical, ['equipment_filters', 'pdps'], worked),
+      ...add('Elemental DPS', elemental, ['equipment_filters', 'edps'], worked),
+      ...written('Spirit', ['equipment_filters', 'spirit']),
     ];
   }
   if (category === 'Map') {
-    // Written like "Atlas Drops: +61% (augmented)". Drops are what a map is bought for, so those start ticked.
-    const percent = (name: string) => parseFloat((field(name) ?? '').replace('+', '')) || 0;
-    const map = (name: string, on: boolean, where: { path?: [string, string]; id?: string }) => {
-      const value = percent(name);
-      return value > 0 ? [{
-        label: `${name}: ${value}%`, tags: [], on, min: value,
-        ...(where.path ? { path: where.path } : { ids: [where.id!] }),
-      }] : [];
+    // Waystones write them like "Pack Size: +34% (augmented)". Drops are what a waystone is bought for, so those start ticked.
+    const number = (name: string) => parseFloat((field(name) ?? '').replace('+', '')) || 0;
+    const map = (name: string, on: boolean, key: string, unit = '%') => {
+      const value = number(name);
+      return value > 0 ? [{ label: `${name}: ${value}${unit}`, tags: [], on, min: value, path: ['map_filters', key] as [string, string] }] : [];
     };
     return [
-      ...map('Atlas Drops', true, { path: ['map_filters', 'map_bonus'] }),
-      ...map('Item Quantity', true, { path: ['map_filters', 'map_iiq'] }),
-      ...map('More Currency', true, { id: 'pseudo.pseudo_map_more_currency_drops' }),
-      ...map('More Threads', true, { id: 'pseudo.pseudo_map_more_scarab_drops' }),
-      ...map('More Scarabs', true, { id: 'pseudo.pseudo_map_more_scarab_drops' }),
-      ...map('More Maps', true, { id: 'pseudo.pseudo_map_more_map_drops' }),
-      ...map('More Divination Cards', true, { id: 'pseudo.pseudo_map_more_card_drops' }),
-      ...map('Item Rarity', false, { path: ['map_filters', 'map_iir'] }),
-      ...map('Monster Pack Size', false, { path: ['map_filters', 'map_packsize'] }),
+      ...map('Waystone Drop Chance', true, 'map_bonus'), ...map('Item Rarity', true, 'map_iir'),
+      ...map('Pack Size', false, 'map_packsize'), ...map('Rare Monsters', false, 'map_rare_monsters'),
+      ...map('Magic Monsters', false, 'map_magic_monsters'), ...map('Gold', false, 'map_gold'),
+      ...map('Experience', false, 'map_experience'), ...map('Revives Available', false, 'map_revives', ''),
     ];
   }
   return [];
@@ -111,13 +107,13 @@ function properties(text: string, category?: string): Filter[] {
 // ---- Mods ----
 
 const TYPE_TAGS: Record<Mod['type'], string> = {
-  explicit: 'Explicit', implicit: 'Implicit', fractured: 'Fractured', crafted: 'Crafted', enchant: 'Enchant',
+  explicit: 'Explicit', implicit: 'Implicit', fractured: 'Fractured', crafted: 'Crafted', enchant: 'Enchant', rune: 'Rune', desecrated: 'Desecrated',
 };
 
 function modFilter(mod: Mod): Filter {
   const { value, stat, type } = mod;
-  // Crafted and fractured mods work like ordinary ones, so items with the ordinary mod are found too.
-  const types: Mod['type'][] = type === 'fractured' || type === 'crafted' ? [type, 'explicit'] : [type];
+  // Crafted, fractured and desecrated mods work like ordinary ones, so items with the ordinary mod are found too.
+  const types: Mod['type'][] = type === 'fractured' || type === 'crafted' || type === 'desecrated' ? [type, 'explicit'] : [type];
   const filter: Filter = {
     label: mod.text, tags: [TYPE_TAGS[type], ...(mod.source ? [mod.source] : [])], tier: mod.tier, on: false,
     ids: [...new Set(types.flatMap((t) => stat.ids[t] ?? []))],
@@ -217,7 +213,8 @@ export function searchBuilder(data: TradeData) {
     if (item.viscera) return visceraSearch(item, text);
 
     // A magic item's name is its base with affixes around it.
-    const named = item.baseType.replace(/ \(Tier \d+\)$/, '');
+    // Waystones keep their tier in the base, like "Waystone (Tier 14)".
+    const named = Object.hasOwn(data.bases, item.baseType) ? item.baseType : item.baseType.replace(/ \(Tier \d+\)$/, '');
     const base = Object.hasOwn(data.bases, named) ? named
       : item.rarity === 'Magic' || /Map/.test(item.itemClass)
         ? baseNames.find((b) => ` ${named} `.includes(` ${b} `)) : named;
@@ -236,7 +233,7 @@ export function searchBuilder(data: TradeData) {
         label: n, tags: [], on: !!options.influence, chip: true, flag: true, ids: [`pseudo.pseudo_has_${n.toLowerCase()}_influence`],
       }));
       if (item.itemLevel && !isUnique && !isMap) {
-        chips.unshift(chip(`Item level ${item.itemLevel} or more`, ['misc_filters', 'ilvl'], { min: item.itemLevel, on: !!options.itemLevel }));
+        chips.unshift(chip(`Item level ${item.itemLevel} or more`, ['type_filters', 'ilvl'], { min: item.itemLevel, on: !!options.itemLevel }));
       }
       if (item.links >= 5) chips.unshift(chip(`${item.links} links`, ['socket_filters', 'links'], { min: item.links }));
       if (tier) chips.unshift(chip(`Tier ${tier}`, ['map_filters', 'map_tier'], { min: tier, max: tier }));
@@ -264,11 +261,12 @@ export function searchBuilder(data: TradeData) {
           filters: [...about({}), ...filters, ...props.map((f) => ({ ...f, extra: true }))].sort(extrasLast),
         }],
         unknown,
+        ...(!item.identified && { uniques: data.uniques?.[base] ?? [] }),
       };
     }
 
-    // Every mod on the item starts ticked, except on maps, where they rarely matter.
-    const rows = found.map((mod) => ({ mod, filter: { ...modFilter(mod), on: !isMap } }));
+    // Every mod on the item starts ticked, except on waystones, where they rarely matter, and socketed runes, which can be swapped.
+    const rows = found.map((mod) => ({ mod, filter: { ...modFilter(mod), on: !isMap && mod.type !== 'rune' } }));
     const sums = category && !/Map|Jewel|Flask/.test(category) ? totals(found) : [];
 
     const categoryId = category && !BASE_MATTERS.includes(category) ? CATEGORY_IDS[category] : undefined;
@@ -325,5 +323,5 @@ export function searchQuery(preset: SearchPreset, status: ListingStatus): object
 /** A link that opens the search on the official trade site. */
 export function searchUrl(preset: SearchPreset, league: string, status: ListingStatus): string {
   const query = searchQuery(preset, status);
-  return `${TRADE}/search/${encodeURIComponent(league)}?q=${encodeURIComponent(JSON.stringify({ query, sort: { price: 'asc' } }))}`;
+  return `${TRADE}/search/poe2/${encodeURIComponent(league)}?q=${encodeURIComponent(JSON.stringify({ query, sort: { price: 'asc' } }))}`;
 }

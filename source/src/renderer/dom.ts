@@ -31,8 +31,8 @@ export function note(id: string, text: string, isError = false) {
 export const errorText = (err: unknown) => (err as Error).message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
 
 export const format = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: n >= 100 ? 0 : n >= 1 ? 1 : 3 });
-export const priceText = (chaos: number, divine?: number) =>
-  divine && chaos >= divine ? `${format(chaos / divine)} div` : `${format(chaos)} chaos`;
+export const priceText = (chaos: number, divine?: number) => (!Number.isFinite(chaos) ? 'No price'
+  : divine && chaos >= divine ? `${format(chaos / divine)} div` : `${format(chaos)} ex`);
 
 export async function copyFrom(button: HTMLButtonElement, text: string) {
   await api.copy(text);

@@ -57,6 +57,8 @@ export interface SearchForm {
   unknown: string[];
   /** The trade site's name for something sold in bulk. It has no presets. */
   bulk?: string;
+  /** For an unidentified unique: every unique on its base as [name, art], priced or not. */
+  uniques?: [name: string, icon: string][];
 }
 
 /** Instant buyout only, anything you can buy now, or everything including offline sellers. */
@@ -123,11 +125,11 @@ export interface ToolsState {
 
 export type ListingsRequest =
   | { kind: 'items'; league: string; query: object }
-  | { kind: 'bulk'; league: string; want: string; have: 'chaos' | 'divine'; status: 'online' | 'any' };
+  | { kind: 'bulk'; league: string; want: string; have: 'exalted' | 'divine'; status: 'online' | 'any' };
 
 export interface Listing {
   price: string;
-  /** More about the price, such as "1 chaos for 5". */
+  /** More about the price, such as "1 ex for 5". */
   note?: string;
   /** Item level, gem level and quality, or stock. */
   detail: string;

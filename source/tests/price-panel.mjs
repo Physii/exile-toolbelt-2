@@ -13,31 +13,7 @@ const { searchBuilder } = await import(`file://${path.resolve('dist/test-search.
 const build = searchBuilder(JSON.parse(fs.readFileSync('static/trade-data.json', 'utf8')));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const REGALIA = `Item Class: Body Armours
-Rarity: Rare
-Doom Shelter
-Vaal Regalia
---------
-Quality: +20% (augmented)
-Energy Shield: 218 (augmented)
---------
-Sockets: B-B-B
---------
-Item Level: 85
---------
-{ Prefix Modifier "Fecund" (Tier: 1) — Life }
-+139(130-139) to maximum Life
-{ Suffix Modifier "of the Salamander" (Tier: 4) — Elemental, Fire, Resistance }
-+30(30-35)% to Fire Resistance
-{ Suffix Modifier "of the Seal" (Tier: 5) — Elemental, Cold, Resistance }
-+27(24-29)% to Cold Resistance
-{ Prefix Modifier "Seething" (Tier: 1) — Defences, Energy Shield }
-+15(14-16) to maximum Energy Shield
-17(16-17)% increased Stun and Block Recovery
-{ Suffix Modifier "of Shaping" (Tier: 2) — Attribute }
-11(9-12)% increased Intelligence
---------
-Shaper Item`;
+const { bodyArmour: ARMOUR } = await import(`file://${path.resolve('dist/test-items.mjs').replaceAll('\\', '/')}`);
 
 async function main() {
   const preload = path.join(app.getPath('userData'), 'preload.cjs');
@@ -53,7 +29,7 @@ async function main() {
       saveSettings: async (p) => { calls.push(['save', p]); settings = { ...settings, ...p }; return { settings, failedHotkeys: [] }; },
       searchListings: (r) => { calls.push(['search', r]); return new Promise((done, fail) => { answer = { done, fail }; }); },
       moreListings: async (id) => { calls.push(['more', id]); return { id, total: 2387, more: false, listings: [
-        { price: '9 chaos', detail: '84', corrupted: false, listed: new Date().toISOString(), seller: 'Offline', count: 1 }] }; },
+        { price: '9 ex', detail: '84', corrupted: false, listed: new Date().toISOString(), seller: 'Offline', count: 1 }] }; },
       onCheck: (f) => { on.check = f; },
     });
     contextBridge.exposeInMainWorld('fake', {
@@ -79,10 +55,10 @@ async function main() {
     fs.writeFileSync(`tests/shots/${name}.png`, (await win.webContents.capturePage()).toPNG());
   };
 
-  const item = { itemClass: 'Body Armours', rarity: 'Rare', name: 'Doom Shelter', baseType: 'Vaal Regalia', itemLevel: 85,
-    links: 3, quality: 20, stack: 1, corrupted: false, identified: true };
-  const search = build(REGALIA);
-  const links = { wikiUrl: 'https://www.poewiki.net/', tradeUrl: 'https://www.pathofexile.com/trade' };
+  const item = { itemClass: 'Body Armours', rarity: 'Rare', name: 'Hate Pelt', baseType: 'Soldier Cuirass', itemLevel: 80,
+    links: 0, quality: 20, stack: 1, corrupted: false, identified: true };
+  const search = build(ARMOUR);
+  const links = { wikiUrl: 'https://www.poe2wiki.net/', tradeUrl: 'https://www.pathofexile.com/trade2' };
   await send({ id: 1, item, search, loading: true, exact: [], other: [] });
   await sleep(100);
   assert.equal((await calls('search')).length, 0);
@@ -105,11 +81,13 @@ async function main() {
   assert.ok((await calls('size')).at(-1) < first);
   console.log('ok: the note about live listings can be turned off');
 
-  await run(`(() => { const i = [...document.querySelectorAll('.filter')].find((r) => r.innerText.includes('Energy Shield: 218')).querySelector('.limit'); i.value = '210'; i.dispatchEvent(new Event('input')); })()`);
+  await run(`(() => { const i = [...document.querySelectorAll('.filter')].find((r) => r.innerText.includes('Armour: 3075')).querySelector('.limit'); i.value = '3000'; i.dispatchEvent(new Event('input')); })()`);
   const ticked = () => run(`[...document.querySelectorAll('.filter')].map((r) => [r.querySelector('label').innerText.split('\\n')[0], r.querySelector('input').checked, r.querySelector('.limit')?.value])`);
-  assert.deepEqual(await ticked(), [['+139 to maximum Life', true, '139'], ['+30% to Fire Resistance', true, '30'],
-    ['+27% to Cold Resistance', true, '27'], ['+15 to maximum Energy Shield', true, '15'],
-    ['17% increased Stun and Block Recovery', true, '17'], ['11% increased Intelligence', true, '11'], ['Energy Shield: 218', true, '210']]);
+  // The socketed rune starts unticked, because runes can be swapped.
+  assert.deepEqual(await ticked(), [['54% increased Armour, Evasion and Energy Shield', false, '54'], ['144% increased Armour', true, '144'],
+    ['+70 to Armour', true, '70'], ['+256 to Armour', true, '256'], ['+32 to Strength', true, '32'],
+    ['48% reduced Duration of Bleeding on You', true, '48'], ['Hits against you have 44% reduced Critical Damage Bonus', true, '44'],
+    ['Armour: 3075', true, '3000']]);
   const press = (label) => run(`[...document.querySelectorAll('.ticks button')].find((b) => b.innerText === '${label}').click()`);
   await press('Untick all');
   assert.ok((await ticked()).every((row) => !row[1]));
@@ -117,7 +95,7 @@ async function main() {
   assert.ok((await ticked()).every((row) => row[1]));
   console.log('ok: every number is the one on the item, and Tick all and Untick all work');
 
-  await send({ id: 1, item, search, league: 'Covens', exact: [], other: [], ...links });
+  await send({ id: 1, item, search, league: 'Forbidden Rites', exact: [], other: [], ...links });
   await sleep(100);
   assert.equal((await calls('search')).length, 0);
   await run(`(() => { const s = document.querySelector('select[aria-label="Which listings to show"]'); s.value = 'available'; s.dispatchEvent(new Event('change')); })()`);
@@ -128,17 +106,17 @@ async function main() {
   assert.equal((await calls('search')).length, 1);
   assert.equal((await calls('size')).at(-1), null);
   assert.equal((await lastQuery()).status.option, 'available');
-  assert.equal((await lastQuery()).filters.armour_filters.filters.es.min, 210);
+  assert.equal((await lastQuery()).filters.equipment_filters.filters.ar.min, 3000);
   console.log('ok: nothing is searched until Search is pressed, and it uses the edited filters');
 
   assert.equal(await run(`document.querySelector('.search-bar .primary').disabled`), true);
   const listing = (price, more = {}) => ({ price, detail: '85', corrupted: false, listed: new Date(Date.now() - 5 * 3600_000).toISOString(), seller: 'Instant', count: 1, ...more });
-  const page = { id: 'abc', total: 2387, more: true, listings: [listing('2 chaos', { count: 3 }), listing('1.5 div', { corrupted: true, seller: 'Online' }),
+  const page = { id: 'abc', total: 2387, more: true, listings: [listing('2 ex', { count: 3 }), listing('1.5 div', { corrupted: true, seller: 'Online' }),
     ...Array.from({ length: 38 }, (_, i) => listing(`${i + 3} div`, { seller: i % 2 ? 'AFK' : 'Offline' }))] };
   await run(`fake.answer(${JSON.stringify(page)})`);
   await sleep(100);
   const shown = () => run(`document.querySelector('.listings').innerText`);
-  for (const words of ['2,387 found', '2 chaos ×3', '1.5 div', 'Corrupted', '5h ago', 'Instant', 'Item level']) assert.ok((await shown()).includes(words), words);
+  for (const words of ['2,387 found', '2 ex ×3', '1.5 div', 'Corrupted', '5h ago', 'Instant', 'Item level']) assert.ok((await shown()).includes(words), words);
   assert.equal(await run(`document.querySelector('.search-bar .primary').disabled`), false);
   await shot('panel-rare');
   await run(`document.querySelector('.more-listings').click()`);
@@ -154,9 +132,9 @@ async function main() {
   assert.equal(await run(`document.querySelector('.listing-table').scrollHeight > document.querySelector('.listing-table').clientHeight`), true);
   console.log(`ok: listings get ${Math.round(slot)} of ${height}px, and nothing scrolls sideways`);
 
-  await run(`[...document.querySelectorAll('.filter')].find((r) => r.innerText.includes('Stun')).querySelector('input').click()`);
+  await run(`[...document.querySelectorAll('.filter')].find((r) => r.innerText.includes('+32 to Strength')).querySelector('input').click()`);
   await run(`document.querySelector('.search-bar .primary').click()`);
-  assert.ok(!(await lastQuery()).stats[0].filters.some((f) => f.id.endsWith('stat_2511217560')));
+  assert.ok(!(await lastQuery()).stats[0].filters.some((f) => f.id.endsWith('stat_4080418644')));
   await run(`(() => { const s = document.querySelector('select[aria-label="Which listings to show"]'); s.value = 'any'; s.dispatchEvent(new Event('change')); })()`);
   assert.equal(await run(`document.querySelector('.listings').hidden`), true);
   await run(`fake.answer(${JSON.stringify(page)})`); // for the search before this change
@@ -166,17 +144,16 @@ async function main() {
   assert.equal((await lastQuery()).status.option, 'any');
   console.log('ok: unticking a mod and choosing which listings to show change the search');
 
-  const before = await run(`document.querySelectorAll('.filter').length`);
-  await run(`document.querySelector('.more').click()`);
-  assert.ok(await run(`document.querySelectorAll('.filter').length`) > before);
+  // This armour has nothing hidden, so the button to show more isn't there.
+  assert.equal(await run(`document.querySelector('.more')`), null);
   await run(`document.querySelectorAll('.presets button')[1].click()`);
   await sleep(100);
   assert.equal(await run(`document.querySelector('.listings').hidden`), true);
   await run(`document.querySelector('.search-bar .primary').click()`);
   const base = await lastQuery();
-  assert.equal(base.type, 'Vaal Regalia');
-  assert.equal(base.filters.misc_filters.filters.ilvl.min, 85);
-  console.log('ok: hidden mods can be shown, and Base item hides the old listings until you search');
+  assert.equal(base.type, 'Soldier Cuirass');
+  assert.equal(base.filters.type_filters.filters.ilvl.min, 80);
+  console.log('ok: Base item hides the old listings until you search');
   await run(`fake.refuse("Error invoking remote method 'search-listings': Error: Try again in 40 seconds.")`);
   await sleep(100);
   assert.equal((await shown()).trim(), 'Try again in 40 seconds.');
@@ -185,15 +162,15 @@ async function main() {
 
   const orbText = 'Item Class: Stackable Currency\nRarity: Currency\nDivine Orb\n--------\nStack Size: 3/20';
   await send({ id: 2, search: build(orbText), item: { ...item, name: 'Divine Orb', baseType: 'Divine Orb', rarity: 'Currency', stack: 3, quality: 0, itemLevel: undefined },
-    league: 'Covens', exact: [{ name: 'Divine Orb', chaos: 200 }], other: [], ...links });
+    league: 'Forbidden Rites', exact: [{ name: 'Divine Orb', chaos: 450, divine: 1 }], other: [], ...links });
   await sleep(200);
   assert.ok((await calls('size')).at(-1) < 300);
   await run(`document.querySelector('.search-bar .primary').click()`);
-  assert.deepEqual((await calls('search')).at(-1), { kind: 'bulk', league: 'Covens', want: 'divine', have: 'chaos', status: 'any' });
+  assert.deepEqual((await calls('search')).at(-1), { kind: 'bulk', league: 'Forbidden Rites', want: 'divine', have: 'exalted', status: 'any' });
   await run(`fake.answer(${JSON.stringify({ id: 'x', total: 60, more: false, listings: [
-    listing('118 chaos each', { detail: '12', seller: 'Online' }), listing('119.5 chaos each', { note: '239 chaos for 2', detail: '40', seller: 'AFK' })] })})`);
+    listing('448 ex each', { detail: '12', seller: 'Online' }), listing('449.5 ex each', { note: '899 ex for 2', detail: '40', seller: 'AFK' })] })})`);
   await sleep(100);
-  for (const words of ['118 chaos each', '239 chaos for 2', 'Stock']) assert.ok((await shown()).includes(words), words);
+  for (const words of ['448 ex each', '899 ex for 2', 'Stock']) assert.ok((await shown()).includes(words), words);
   await shot('panel-currency');
   console.log('ok: currency opens a short card, and Search shows bulk offers');
 
@@ -210,66 +187,37 @@ async function main() {
   await run(`document.querySelector('.search-bar .primary').click()`);
   await sleep(100);
   assert.equal((await calls('search')).length, count);
-  await send({ id: 4, item, search, league: 'Covens', exact: [], other: [], ...links });
-  await send({ id: 4, item, search, league: 'Covens', exact: [], other: [], ...links });
+  await send({ id: 4, item, search, league: 'Forbidden Rites', exact: [], other: [], ...links });
+  await send({ id: 4, item, search, league: 'Forbidden Rites', exact: [], other: [], ...links });
   await sleep(100);
   assert.equal((await calls('search')).length, count + 1);
   console.log('ok: searching before the league is known waits for it, then searches once');
 
-  // An unidentified Vaal Aspect could be any of four uniques. Picking one searches for it by name.
-  const aspectText = ['Item Class: Pieces', 'Rarity: Unique', 'Vaal Aspect', '--------', 'Item Level: 85', '--------', 'Unidentified',
-    '--------', 'This item will transform when correctly arranged with other items.'].join('\r\n');
-  const aspect = { itemClass: 'Pieces', rarity: 'Unique', name: 'Vaal Aspect', baseType: 'Vaal Aspect', itemLevel: 85, links: 0, quality: 0,
+  // An unidentified Silk Robe could be Temporalis, which poe.ninja prices, or Cloak of Flame, which it doesn't.
+  const robeText = ['Item Class: Body Armours', 'Rarity: Unique', 'Silk Robe', '--------', 'Item Level: 80', '--------', 'Unidentified'].join('\r\n');
+  const robe = { itemClass: 'Body Armours', rarity: 'Unique', name: 'Silk Robe', baseType: 'Silk Robe', itemLevel: 80, links: 0, quality: 0,
     stack: 1, corrupted: false, identified: false };
-  const four = [['Cooperation', 1549], ['Ambition', 516], ['Curiosity', 66.8], ['Beauty', 50]]
-    .map(([name, chaos]) => ({ name, chaos, divine: chaos / 174, detail: 'Vaal Aspect' }));
-  const aspectSearch = build(aspectText);
-  await send({ id: 5, item: aspect, search: aspectSearch, league: 'Covens', exact: [], other: four, divineInChaos: 174, ...links,
-    message: 'It\'s unidentified, so it could be any of these 4.' });
-  const picks = () => run(`[...document.querySelectorAll('.card .pick')].map((b) => b.firstChild.textContent + ':' + b.getAttribute('aria-pressed'))`);
-  assert.deepEqual(await picks(), ['Cooperation:false', 'Ambition:false', 'Curiosity:false', 'Beauty:false']);
-  const searches = (await calls('search')).length;
-  await run(`document.querySelector('.card .pick').click()`);
-  await sleep(100);
-  assert.equal((await calls('search')).length, searches + 1);
-  const named = await lastQuery();
-  assert.equal(named.name, 'Cooperation');
-  assert.equal(named.type, 'Vaal Aspect');
-  assert.equal(named.filters.misc_filters?.filters.identified, undefined);
-  assert.equal(await run(`document.querySelector('.chips .target').textContent`), 'Cooperation');
-  assert.deepEqual(await picks(), ['Cooperation:true', 'Ambition:false', 'Curiosity:false', 'Beauty:false']);
-  await run(`fake.answer({ id: 'a', total: 55, more: false, listings: [{ price: '8 divine', detail: '85', corrupted: false, listed: new Date().toISOString(), seller: 'Instant', count: 1 }] })`);
-  // The price card can arrive again, and the choice stays.
-  await send({ id: 5, item: aspect, search: aspectSearch, league: 'Covens', exact: [], other: four, divineInChaos: 174, ...links });
-  assert.deepEqual(await picks(), ['Cooperation:true', 'Ambition:false', 'Curiosity:false', 'Beauty:false']);
-  await shot('panel-aspect');
-  await run(`document.querySelector('.card .pick[aria-pressed=true]').click()`);
-  await sleep(100);
-  const back = await lastQuery();
-  assert.deepEqual([back.name, back.filters.misc_filters.filters.identified], [undefined, { option: 'false' }]);
-  assert.equal((await picks())[0], 'Cooperation:false');
-  console.log('ok: an unidentified Vaal Aspect lists the four uniques, and picking one searches for it by name');
-
-  // An Onyx Amulet has 19 uniques in Covens. Every one is listed with its art, down to the 1c Carnage Heart.
-  const onyxText = ['Item Class: Amulets', 'Rarity: Unique', 'Onyx Amulet', '--------', 'Item Level: 84', '--------',
-    '+16 to all Attributes (implicit)', '--------', 'Unidentified'].join('\r\n');
-  const onyx = { ...aspect, itemClass: 'Amulets', name: 'Onyx Amulet', baseType: 'Onyx Amulet', itemLevel: 84 };
-  const art = 'https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQW11bGV0cy9BbXVsZXQzNyIsInciOjEsImgiOjEsInNjYWxlIjoxfV0/451ac32a56/Amulet37.png';
-  const nineteen = Array.from({ length: 18 }, (_, i) => ({ name: `Amulet ${i + 1}`, chaos: 100 - i, icon: art, detail: 'Onyx Amulet' }))
-    .concat({ name: 'Carnage Heart', chaos: 1, icon: art, detail: 'Onyx Amulet' });
-  await send({ id: 6, item: onyx, search: build(onyxText), league: 'Covens', exact: [], other: nineteen, divineInChaos: 174, ...links,
-    message: 'It\'s unidentified, so it could be any of these 19.' });
-  const onyxPicks = await picks();
-  assert.equal(onyxPicks.length, 19);
-  assert.equal(onyxPicks.at(-1), 'Carnage Heart:false');
+  const robeSearch = build(robeText);
+  assert.deepEqual(robeSearch.uniques.map(([name]) => name).sort(), ['Cloak of Flame', 'Temporalis']);
+  const temporalis = [{ name: 'Temporalis', chaos: 2_925_000, divine: 6500, detail: 'Silk Robe', icon: robeSearch.uniques.find(([n]) => n === 'Temporalis')[1] }];
+  await send({ id: 5, item: robe, search: robeSearch, league: 'Forbidden Rites', exact: [], other: temporalis, divineInChaos: 450, ...links,
+    message: 'It\'s unidentified, so it could be any of these 2.' });
+  const picks = () => run(`[...document.querySelectorAll('.card .pick')].map((b) => [...b.children].map((c) => c.textContent.trim()).join(' ') + ':' + b.getAttribute('aria-pressed'))`);
+  assert.deepEqual(await picks(), ['Temporalis 6,500 div:false', 'Cloak of Flame No price:false']);
   const loaded = () => run(`[...document.querySelectorAll('.card ul.uniques img')].every((i) => i.complete && i.naturalWidth > 0)`);
   for (let i = 0; i < 50 && !await loaded(); i++) await sleep(100);
   assert.ok(await loaded(), 'The unique art did not load');
-  assert.equal(await run(`document.querySelectorAll('.card ul.uniques img').length`), 19);
-  // The list scrolls rather than pushing the search off the panel.
-  assert.ok(await run(`(() => { const u = document.querySelector('.card ul.uniques'); return u.scrollHeight > u.clientHeight; })()`));
-  await shot('panel-onyx');
-  console.log('ok: an unidentified Onyx Amulet lists all 19 uniques with their art, Carnage Heart included');
+  assert.equal(await run(`document.querySelectorAll('.card ul.uniques img').length`), 2);
+  const searches = (await calls('search')).length;
+  await run(`document.querySelectorAll('.card .pick')[1].click()`);
+  await sleep(100);
+  assert.equal((await calls('search')).length, searches + 1);
+  const named = await lastQuery();
+  assert.deepEqual([named.name, named.type], ['Cloak of Flame', 'Silk Robe']);
+  assert.equal(named.filters.misc_filters?.filters.identified, undefined);
+  assert.deepEqual(await picks(), ['Temporalis 6,500 div:false', 'Cloak of Flame No price:true']);
+  await shot('panel-unidentified');
+  console.log('ok: an unidentified unique lists every unique on its base with its art, even unpriced ones, and picking one searches for it');
 
   assert.deepEqual(problems, []);
   console.log('Price panel test passed');

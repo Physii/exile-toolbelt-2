@@ -5,7 +5,7 @@
 // - stops for at least 5 minutes if poe.ninja refuses a request
 import { CONTACT } from './config.ts';
 
-const API = 'https://poe.ninja/poe1/api/economy';
+const API = 'https://poe.ninja/poe2/api/economy';
 const MINUTE = 60 * 1000;
 
 /** `time` is when poe.ninja made the data, and `until` is when to check it again. */
@@ -24,7 +24,7 @@ async function download(path: string, old?: Entry): Promise<Entry> {
   }
   const res = await fetch(API + path, {
     headers: {
-      'User-Agent': `ExileToolbelt/1.0${CONTACT && ` (contact: ${CONTACT})`}`, Accept: 'application/json',
+      'User-Agent': `ExileToolbelt2/0.1${CONTACT && ` (contact: ${CONTACT})`}`, Accept: 'application/json',
       ...(old?.etag && { 'If-None-Match': old.etag }),
     },
     signal: AbortSignal.timeout(20_000),

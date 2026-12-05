@@ -1,7 +1,7 @@
 // Turns answers from GGG's trade API into rows for the price panel, and picks the current league.
 import type { Listing } from './types.ts';
 
-const CURRENCY: Record<string, string> = { divine: 'div' };
+const CURRENCY: Record<string, string> = { divine: 'div', exalted: 'ex' };
 const number = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: n >= 10 ? 1 : 3 });
 const money = (amount: number, currency: string) => `${number(amount)} ${CURRENCY[currency] ?? currency}`;
 

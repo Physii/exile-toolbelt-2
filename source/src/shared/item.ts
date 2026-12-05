@@ -58,20 +58,19 @@ export const isStackable = (item: Item) => item.rarity === 'Currency' || item.ra
   || /Stackable|Divination/.test(item.itemClass);
 
 const CLASS_HINTS: [RegExp, string[]][] = [
-  [/Divination/, ['DivinationCard']],
-  [/Map Fragment|Misc Map/, ['Fragment', 'Thread', 'Scarab', 'Invitation', 'Astrolabe']],
-  [/Delve|Resonator/, ['Resonator', 'Fossil']],
-  [/Corpse/, ['Corpse']],
-  [/Wombgift/, ['Wombgift']],
+  [/Socketable|Augment/, ['Runes', 'SoulCores', 'Idols']],
+  [/Omen/, ['Ritual']],
+  [/Uncut/, ['UncutGems']],
+  [/Map Fragment|Misc Map|Pinnacle Key|Breachstone|Barya|Ultimatum/, ['Fragments', 'Breach']],
 ];
 
+/** PoE 2's lists, checked against poe.ninja's names on 2026-12-05. */
 const NAME_HINTS: [RegExp, string][] = [
-  [/Scarab/, 'Scarab'], [/Essence|^Remnant of Corruption$/, 'Essence'], [/Fossil$/, 'Fossil'], [/Resonator$/, 'Resonator'],
-  [/(?<!Tainted) Oil$/, 'Oil'], [/Delirium Orb$/, 'DeliriumOrb'], [/Omen/, 'Omen'], [/Tattoo/, 'Tattoo'],
-  [/Runegraft/, 'Runegraft'], [/Allflame Ember/, 'AllflameEmber'], [/Thread/, 'Thread'], [/Astrolabe/, 'Astrolabe'],
-  [/Ducat/, 'Ducat'], [/Djinn/, 'DjinnCoin'], [/Enshrouding/, 'EnshroudingCrystal'], [/Incubator/, 'Incubator'],
-  [/^Vial of/, 'Vial'], [/Wombgift/, 'Wombgift'], [/Invitation/, 'Invitation'],
-  [/Artifact|Exotic Coinage|Astragali|Burial Medallion|Scrap Metal/, 'Artifact'],
+  [/^Uncut /, 'UncutGems'], [/Soul Core/, 'SoulCores'], [/\bRune\b|^Aldur's Legacy$/, 'Runes'], [/Idol\b|^Carved /, 'Idols'],
+  [/Essence/, 'Essences'], [/^Omen |^An Audience with the King$/, 'Ritual'],
+  [/Collarbone|Jawbone|\bRib$|Cranium|'s Gaze$/, 'Abyss'], [/Catalyst|Breach Splinter|Breachstone|Breachlord/, 'Breach'],
+  [/\bLiquid\b/, 'Delirium'], [/\bFlux\b/, 'Expedition'], [/Alloy|Verisium|\bOre$/, 'Verisium'],
+  [/Fragment|Reliquary Key|Invitation|Fate$|Barya|Call of the Shadows/, 'Fragments'],
 ];
 const MAX_LISTS = 8;
 
@@ -82,26 +81,20 @@ const MAX_LISTS = 8;
 export function categoriesFor(item: Item, categories: Category[]): string[] {
   const known = new Set(categories.map((c) => c.type));
   const pick = (types: string[]) => [...new Set(types)].filter((t) => known.has(t));
-  if (item.viscera) return pick(['Viscera']);
-  if (item.beast) return pick(['Beast']);
-  if (item.rarity === 'Gem') return pick(['SkillGem']);
+  // Lineage support gems are the only gems with their own price list.
+  if (item.rarity === 'Gem') return pick(['LineageSupportGems']);
   if (item.rarity === 'Unique') {
     const c = item.itemClass;
-    // Vaal Aspects (Pieces) are in poe.ninja's unique jewels.
-    const first = /Map/.test(c) ? 'UniqueMap'
-      : /Pieces/.test(c) ? 'UniqueJewel'
-      : /Flask/.test(c) ? 'UniqueFlask'
-      : /Tincture/.test(c) ? 'UniqueTincture'
-        : /Jewel/.test(c) ? 'UniqueJewel'
-          : /Amulet|Ring|Belt/.test(c) ? 'UniqueAccessory'
-            : /Helmet|Body Armour|Glove|Boot|Shield|Quiver/.test(c) ? 'UniqueArmour' : 'UniqueWeapon';
-    return pick([first, 'UniqueArmour', 'UniqueWeapon', 'UniqueAccessory', 'UniqueJewel', 'UniqueFlask', 'UniqueMap', 'UniqueTincture', 'UniqueRelic']);
+    const first = /Charm/.test(c) ? 'UniqueCharms' : /Flask/.test(c) ? 'UniqueFlasks' : /Jewel/.test(c) ? 'UniqueJewels'
+      : /Relic/.test(c) ? 'UniqueSanctumRelics' : /Tablet/.test(c) ? 'UniqueTablets'
+        : /Amulet|Ring|Belt/.test(c) ? 'UniqueAccessories'
+          : /Helmet|Body Armour|Glove|Boot|Shield|Quiver|Foc|Buckler/.test(c) ? 'UniqueArmours' : 'UniqueWeapons';
+    return pick([first, 'UniqueArmours', 'UniqueWeapons', 'UniqueAccessories', 'UniqueJewels', 'UniqueFlasks', 'UniqueCharms',
+      'UniqueSanctumRelics', 'UniqueTablets']);
   }
-  if (!isStackable(item) && !/Map Fragment|Misc Map|Delve|Omen|Incubator|Tattoo|Corpse|Wombgift/.test(item.itemClass)) return [];
-  const hinted = CLASS_HINTS.find(([re]) => re.test(item.itemClass))?.[1] ?? ['Currency', 'Essence', 'Oil', 'Fossil'];
-  const rest = categories
-    .filter((c) => c.source === 'exchange' || /Invitation|Vial|Wombgift|Incubator/.test(c.type))
-    .map((c) => c.type);
+  if (!isStackable(item) && !/Map Fragment|Misc Map|Pinnacle Key|Omen|Socketable|Augment|Uncut|Breachstone|Barya/.test(item.itemClass)) return [];
+  const hinted = CLASS_HINTS.find(([re]) => re.test(item.itemClass))?.[1] ?? ['Currency'];
+  const rest = categories.filter((c) => c.source === 'exchange').map((c) => c.type);
   const named = NAME_HINTS.filter(([re]) => re.test(item.name)).map(([, type]) => type);
   return pick([...named, ...hinted, ...rest]).slice(0, MAX_LISTS);
 }
@@ -115,7 +108,8 @@ const gemDetail = (r: Row) => {
 const hasSeveralStats = (item: Item, same: Row[]) => item.name === 'Coven Queen\'s Crown' || same.length > 20;
 
 /** Split the prices sharing this item's name into this exact variant and the others. */
-export function matchRows(item: Item, rows: Row[]): { exact: Row[]; other: Row[] } {
+/** `uniques` is how many uniques the game has on an unidentified unique's base, priced or not. */
+export function matchRows(item: Item, rows: Row[], uniques?: number): { exact: Row[]; other: Row[] } {
   // A red beast's own name may be the one poe.ninja lists, so both are checked.
   const same = rows.filter((r) => r.name === item.name || (!!item.beast && r.name === item.beast));
   const split = (test: (r: Row) => boolean) => ({ exact: same.filter(test), other: same.filter((r) => !test(r)) });
@@ -148,7 +142,8 @@ export function matchRows(item: Item, rows: Row[]): { exact: Row[]; other: Row[]
     // Unidentified, it copies with only its base, which several uniques can share, such as the four Vaal Aspects.
     const onBase = rows.filter((r) => (r.detail ?? '').split(' · ').includes(item.baseType));
     const names = [...new Set(onBase.map((r) => r.name))];
-    if (names.length === 1) return matchRows({ ...item, name: names[0], identified: true }, rows);
+    // Only one unique could be it, unless the game has others nobody is pricing.
+    if (names.length === 1 && (uniques ?? 1) <= 1) return matchRows({ ...item, name: names[0], identified: true }, rows);
     // One price for each unique it could be, dearest first.
     const best = names.map((n) => onBase.filter((r) => r.name === n).sort((a, b) => (b.listings ?? 0) - (a.listings ?? 0))[0]);
     return { exact: [], other: best.sort((a, b) => b.chaos - a.chaos) };
@@ -171,7 +166,7 @@ export function matchRows(item: Item, rows: Row[]): { exact: Row[]; other: Row[]
   return { exact: same, other: [] };
 }
 
-export const TRADE = 'https://www.pathofexile.com/trade';
+export const TRADE = 'https://www.pathofexile.com/trade2';
 
 /** Bases the trade site only finds with a discriminator. Every ordinary map has been plain "Map" since Covens. */
 export const TYPE_VARIANTS: Record<string, string> = { Map: 'map' };
@@ -180,11 +175,11 @@ export const TYPE_VARIANTS: Record<string, string> = { Map: 'map' };
 export function tradeUrl(item: Item, league: string): string {
   const lg = encodeURIComponent(league);
   if (item.beast) {
-    return `${TRADE}/search/${lg}?q=${encodeURIComponent(JSON.stringify({ query: { status: { option: 'any' }, type: item.beast }, sort: { price: 'asc' } }))}`;
+    return `${TRADE}/search/poe2/${lg}?q=${encodeURIComponent(JSON.stringify({ query: { status: { option: 'any' }, type: item.beast }, sort: { price: 'asc' } }))}`;
   }
-  if (isStackable(item)) return `${TRADE}/exchange/${lg}`;
+  if (isStackable(item)) return `${TRADE}/exchange/poe2/${lg}`;
   // A magic item's name mixes the base with its affixes, so there is no clean base to search for.
-  if (item.rarity === 'Magic') return `${TRADE}/search/${lg}`;
+  if (item.rarity === 'Magic') return `${TRADE}/search/poe2/${lg}`;
 
   const misc: Record<string, unknown> = {};
   const filters: Record<string, unknown> = {};
@@ -204,7 +199,7 @@ export function tradeUrl(item: Item, league: string): string {
   if (item.corrupted) misc.corrupted = { option: 'true' };
   if (Object.keys(misc).length) filters.misc_filters = { filters: misc };
   if (item.links >= 5) filters.socket_filters = { filters: { links: { min: item.links } } };
-  return `${TRADE}/search/${lg}?q=${encodeURIComponent(JSON.stringify({ query, sort: { price: 'asc' } }))}`;
+  return `${TRADE}/search/poe2/${lg}?q=${encodeURIComponent(JSON.stringify({ query, sort: { price: 'asc' } }))}`;
 }
 
 export const wikiSearch = (q: string) => `https://www.poewiki.net/w/index.php?search=${encodeURIComponent(q)}`;
@@ -213,5 +208,5 @@ export function wikiUrl(item: Item): string {
   if (item.rarity === 'Magic') return wikiSearch(item.name);
   const usesBase = item.rarity === 'Rare' || (item.rarity === 'Unique' && !item.identified);
   const title = (usesBase ? item.baseType : item.name).replace(/^Foulborn /, '');
-  return `https://www.poewiki.net/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`;
+  return `https://www.poe2wiki.net/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`;
 }

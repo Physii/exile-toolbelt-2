@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { isPoe, isSameSite, isWebUrl, TOOLS } from '../src/shared/tools.ts';
 
 test('only GGG\'s own site uses GGG\'s session', () => {
-  for (const url of ['https://www.pathofexile.com/trade', 'https://pathofexile.com/', 'https://br.pathofexile.com/x']) assert.ok(isPoe(url), url);
+  for (const url of ['https://www.pathofexile.com/trade2', 'https://pathofexile2.com/', 'https://pathofexile.com/', 'https://br.pathofexile.com/x']) assert.ok(isPoe(url), url);
   for (const url of ['https://notpathofexile.com/', 'https://pathofexile.com.example.net/', 'https://x.test/?pathofexile.com', 'nope']) {
     assert.ok(!isPoe(url), url);
   }

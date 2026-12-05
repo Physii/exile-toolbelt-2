@@ -115,13 +115,19 @@ try {
   assert.deepEqual(query.stats[0].filters, [{ id: 'explicit.stat_3299347043', value: { min: 85 } }]);
   console.log(`ok: trade data loads, and a rare becomes a ${result.league} search`);
 
-  // Wickerman parts have no "Rarity:" line, and poe.ninja prices each stat separately.
-  const crown = ['Item Class: Viscera', "Coven Queen's Crown", '--------', 'Head', '--------', 'Item Level: 85', '--------',
-    '6% more Maximum Life', '11% more Maximum Lightning Damage', '--------', 'Take this to the Wickerman in a town or hideout to attach it.'].join('\n');
-  const part = await panel(`window.toolbelt.checkText(${JSON.stringify(crown)})`);
-  assert.deepEqual([part.exact.length, part.other.map((r) => r.detail).sort()], [0, ['#% more Maximum Life', '#% more Maximum Lightning Damage']]);
-  assert.equal(JSON.parse(new URL(part.tradeUrl).searchParams.get('q')).query.filters.type_filters.filters.category.option, 'viscera.head');
-  console.log(`ok: a Wickerman part shows a price for each stat (${part.other.map((r) => `${Math.round(r.chaos)} chaos`).join(', ')})`);
+  // Currency is priced from poe.ninja's PoE 2 exchange list, in Exalted Orbs with the Divine price beside it.
+  const orb = ['Item Class: Stackable Currency', 'Rarity: Currency', 'Divine Orb', '--------', 'Stack Size: 2/20'].join('\n');
+  const divine = await panel(`window.toolbelt.checkText(${JSON.stringify(orb)})`);
+  assert.equal(divine.exact[0]?.name, 'Divine Orb', divine.message);
+  assert.ok(divine.exact[0].chaos > 50 && divine.exact[0].divine === 1, JSON.stringify(divine.exact[0]));
+  console.log(`ok: a Divine Orb is priced from poe.ninja: ${Math.round(divine.exact[0].chaos)} ex`);
+
+  // An unidentified unique lists every unique on its base, even ones poe.ninja doesn't price.
+  const robe = ['Item Class: Body Armours', 'Rarity: Unique', 'Silk Robe', '--------', 'Item Level: 80', '--------', 'Unidentified'].join('\n');
+  const unknown = await panel(`window.toolbelt.checkText(${JSON.stringify(robe)})`);
+  assert.deepEqual(unknown.exact, []);
+  assert.match(unknown.message, /any of these 2/);
+  console.log('ok: an unidentified Silk Robe could be either of its 2 uniques');
 
   // Updates, in the Settings box
   const updateBox = () => panel(`[document.getElementById('update-box').className, document.getElementById('update-title').textContent,
@@ -159,9 +165,9 @@ try {
   await assert.rejects(popup('window.toolbelt.moreListings("old")'), /out of date/);
   console.log('ok: More only continues the latest search');
 
-  for (const type of ['Currency', 'SkillGem']) {
+  for (const type of ['Currency', 'UniqueArmours']) {
     const list = await panel(`window.toolbelt.prices('${type}').then((p) => ({ ...p, rows: p.rows.length }))`);
-    assert.ok(list.rows > 50 && list.divineInChaos > 0 && !list.stale, JSON.stringify(list));
+    assert.ok(list.rows >= 20 && list.divineInChaos > 0 && !list.stale, JSON.stringify(list));
     console.log(`ok: ${list.rows} ${type} prices, made ${Math.round((Date.now() - list.fetchedAt) / 60000)} minutes ago`);
   }
 

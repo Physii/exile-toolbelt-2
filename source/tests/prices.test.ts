@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
-import { CATEGORIES } from '../src/shared/categories.ts';
-import { categoriesFor, parseItem } from '../src/shared/item.ts';
 import { loadList, resetLists } from '../src/shared/ninja.ts';
 import { divinePrice, exchangeRows, stashRows } from '../src/shared/rows.ts';
 
@@ -35,7 +33,7 @@ test('a list is kept until poe.ninja\'s copy expires, then only downloaded if it
   const [first, same] = await Promise.all([loadList('/leagues'), loadList('/leagues')]);
   assert.equal(first, same);
   assert.equal(first.time, Date.now() - 20 * MINUTE);
-  assert.equal(asked[0].headers['User-Agent'], 'ExileToolbelt/1.0 (contact: https://github.com/Physii/exile-toolbelt)');
+  assert.equal(asked[0].headers['User-Agent'], 'ExileToolbelt2/0.1 (contact: https://github.com/Physii/exile-toolbelt)');
   mock.timers.tick(10 * MINUTE - 1);
   await loadList('/leagues');
   assert.equal(asked.length, 1);
@@ -82,28 +80,20 @@ test('the last prices stay when poe.ninja can\'t be reached', async () => {
   await assert.rejects(loadList('/b'), /Can't reach poe.ninja/);
 });
 
-test('an item\'s name picks its list first, and one check can\'t download them all', () => {
-  const types = (name: string, itemClass = 'Stackable Currency') => categoriesFor(
-    parseItem(`Item Class: ${itemClass}\nRarity: Currency\n${name}\n--------\nStack Size: 1/10`)!, CATEGORIES);
-  for (const [name, type] of [['Golden Oil', 'Oil'], ['Deafening Essence of Greed', 'Essence'], ['Divine Orb', 'Currency'],
-    ['Tainted Oil', 'Currency'], ['Fine Delirium Orb', 'DeliriumOrb'], ['Aberrant Fossil', 'Fossil'], ['Abyss Thread', 'Thread']]) {
-    assert.equal(types(name)[0], type, name);
-  }
-  assert.equal(types('Horned Scarab of Bloodlines', 'Map Fragments')[0], 'Scarab');
-  assert.ok(types('Something New').length <= 8);
-});
-
-test('price lists become rows', () => {
+test('PoE 2 prices are kept in Exalted Orbs, with the Divine price beside them', () => {
+  // poe.ninja's PoE 2 lists price everything in Divine Orbs, and give the Exalted rate.
   const currency = {
-    core: { items: [{ id: 'divine', name: 'Divine Orb', image: '/divine.png' }] },
-    lines: [{ id: 'divine', primaryValue: 120, volumePrimaryValue: 9000, sparkline: { totalChange: 2, data: [1, 2] } }],
+    core: { items: [{ id: 'divine', name: 'Divine Orb', image: '/divine.png' }], primary: 'divine', rates: { exalted: 450, chaos: 12 } },
+    lines: [{ id: 'divine', primaryValue: 1, volumePrimaryValue: 9000, sparkline: { totalChange: 2, data: [1, 2] } }],
+    items: [{ id: 'adept-rune', name: 'Adept Rune', image: '/rune.png' }],
   };
-  assert.equal(divinePrice(currency), 120);
-  assert.deepEqual(exchangeRows(currency, 120)[0], {
-    name: 'Divine Orb', icon: 'https://web.poecdn.com/divine.png', chaos: 120, divine: 1, change: 2, spark: [1, 2],
-    volume: 9000, lowConfidence: false,
+  assert.equal(divinePrice(currency), 450);
+  assert.deepEqual(exchangeRows(currency, 450)[0], {
+    name: 'Divine Orb', icon: 'https://web.poecdn.com/divine.png', chaos: 450, divine: 1, change: 2, spark: [1, 2],
+    volume: 9000 * 450, lowConfidence: false,
   });
-  const [bow] = stashRows({ lines: [{ name: 'Widowhail', baseType: 'Crude Bow', links: 6, chaosValue: 50, listingCount: 40, count: 30 }] }, 'UniqueWeapon');
-  assert.equal(bow.detail, 'Crude Bow · 6L');
-  assert.equal(bow.lowConfidence, false);
+  const runes = { ...currency, lines: [{ id: 'adept-rune', primaryValue: 0.1, volumePrimaryValue: 0.2 }] };
+  assert.deepEqual(exchangeRows(runes, 450).map((r) => [r.name, r.chaos, r.lowConfidence]), [['Adept Rune', 45, true]]);
+  const [robe] = stashRows({ lines: [{ name: 'Temporalis', baseType: 'Silk Robe', primaryValue: 2, listingCount: 40 }] }, 450);
+  assert.deepEqual([robe.chaos, robe.divine, robe.detail, robe.lowConfidence], [900, 2, 'Silk Robe', false]);
 });

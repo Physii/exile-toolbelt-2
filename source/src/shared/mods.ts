@@ -1,6 +1,6 @@
 // Reads an item's mods and matches each one to the trade site's stat ids (static/trade-data.json).
 
-export type ModType = 'explicit' | 'implicit' | 'fractured' | 'crafted' | 'enchant';
+export type ModType = 'explicit' | 'implicit' | 'fractured' | 'crafted' | 'enchant' | 'rune' | 'desecrated';
 export interface Matcher { text: string; advanced?: string; negate?: boolean; value?: number }
 export interface Stat {
   ref: string; better: number; inverted?: boolean; ids: Partial<Record<ModType, string[]>>; matchers: Matcher[];
@@ -16,6 +16,8 @@ export interface TradeData {
   tags: Record<string, string>;
   /** Beasts that can be captured, such as "Vivid Vulture". */
   beasts: string[];
+  /** Base type to every unique on it, as [name, art]. */
+  uniques: Record<string, [name: string, icon: string][]>;
 }
 
 export interface Mod {
@@ -29,10 +31,10 @@ export interface Mod {
   tier?: number; source?: string;
 }
 
-export const ARMOUR = ['Body Armour', 'Boots', 'Gloves', 'Helmet', 'Shield'];
+export const ARMOUR = ['Body Armour', 'Boots', 'Gloves', 'Helmet', 'Shield', 'Buckler', 'Focus'];
 export const WEAPON = [
-  'Bow', 'Claw', 'Dagger', 'Rune Dagger', 'Sceptre', 'Wand', 'Staff', 'Warstaff', 'Fishing Rod',
-  'One-Handed Axe', 'One-Handed Mace', 'One-Handed Sword', 'Two-Handed Axe', 'Two-Handed Mace', 'Two-Handed Sword',
+  'Bow', 'Crossbow', 'Claw', 'Dagger', 'Sceptre', 'Wand', 'Staff', 'Warstaff', 'Spear', 'Flail', 'Talisman', 'Fishing Rod',
+  'One Hand Axe', 'One Hand Mace', 'One Hand Sword', 'Two Hand Axe', 'Two Hand Mace', 'Two Hand Sword',
 ];
 
 const inGroup = (category: string | undefined, test: string) => !!category && (test === 'WEAPON' ? WEAPON.includes(category)
@@ -55,15 +57,15 @@ function parseHeader(line: string): Header {
   const increased = Number(rest.map((r) => /^([\d.]+)% Increased$/.exec(r)?.[1]).find(Boolean) ?? 0);
   return {
     type: /Implicit/.test(info) ? 'implicit' : /^Fractured/.test(info) ? 'fractured'
-      : /^Master Crafted/.test(info) ? 'crafted' : 'explicit',
+      : /^Desecrated/.test(info) ? 'desecrated' : /^Master Crafted/.test(info) ? 'crafted' : 'explicit',
     tier, increased,
     source: /^Searing Exarch/.test(info) ? 'Exarch' : /^Eater of Worlds/.test(info) ? 'Eater'
       : /^Corruption/.test(info) ? 'Corrupted' : SOURCES.find(([re]) => name && re.test(name))?.[1],
   };
 }
 
-const SUFFIX = / \((implicit|enchant|crafted|fractured|scourge)\)$/;
-const SUFFIXES = / \((?:implicit|enchant|crafted|fractured|scourge)\)(?=\n|$)/g;
+const SUFFIX = / \((implicit|enchant|crafted|fractured|rune|desecrated|scourge)\)$/;
+const SUFFIXES = / \((?:implicit|enchant|crafted|fractured|rune|desecrated|scourge)\)(?=\n|$)/g;
 const UNSCALABLE = / — Unscalable Value$/;
 const NUMBER = /(?<![\d)])[+-]?\d+(?:\.\d+)?(?:\([^)]*\))?/g;
 
