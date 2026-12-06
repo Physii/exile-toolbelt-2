@@ -39,6 +39,21 @@
         <div id="char-body" class="char" hidden>
           <div class="char-main">
             <div><h2 id="char-name"></h2><p id="char-class" class="note"></p></div>
+            <div class="doll-head">
+              <h3>Equipment</h3>
+              <div id="char-sets" class="switch" role="group" aria-label="Weapon set" hidden>
+                <button type="button" data-set="1" title="First weapon set">I</button>
+                <button type="button" data-set="2" title="Second weapon set">II</button>
+              </div>
+            </div>
+            <div class="doll-wrap">
+              <div class="doll-col">
+                <div id="char-doll" class="doll"></div>
+                <div id="char-flasks" class="doll-flasks"></div>
+              </div>
+              <div id="char-compare" class="compare" aria-live="polite"></div>
+            </div>
+            <div id="item-tip" class="item-tip" role="tooltip" hidden></div>
             <div id="char-skill-box" class="char-skill">
               <label for="char-skill" class="note">Main skill</label>
               <select id="char-skill"></select>
@@ -48,10 +63,6 @@
               <p class="note">Path of Building's numbers against its default enemy, which are close to the skill's tooltip in game.</p>
             </div>
             <p id="char-no-damage" class="note" hidden>Path of Building can't work out damage for any of this character's skills.</p>
-            <h3>Weapons</h3>
-            <ul id="char-weapons" class="gear-list"></ul>
-            <h3>Gear</h3>
-            <ul id="char-gear" class="gear-list gear-grid"></ul>
           </div>
           <div class="char-side">
             <h3>Where it's lacking</h3>

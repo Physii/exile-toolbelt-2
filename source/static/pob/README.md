@@ -13,3 +13,9 @@ Toolbelt, so PoB's updates (new game data, fixes) reach the Character tab by the
   program, so Toolbelt runs this one with PoB's folder as the working folder and on `PATH`, and it loads PoB's DLL.
 
 Toolbelt runs it as `luajit.exe character.lua <character.json> <result.json>` (src/main/character.ts).
+
+To compare items with the gear, it runs `luajit.exe character.lua <character.json> - serve`, which loads the character
+once and then reads one request a line from stdin: `{"id", "text", "group", "part"}`, the item as the game copies it
+and the main skill. For each slot the item fits, it works the character out with the item there, like PoB's "Equipping
+this item will give you" tooltip, and answers on stdout with a line starting `@@` (PoB prints other things too). It
+stops when its stdin closes, so it never outlives Toolbelt.

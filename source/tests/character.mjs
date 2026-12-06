@@ -4,7 +4,7 @@
 // Needs Path of Building (PoE2) installed, with a character imported at least once.
 // Run: npm run character, or npm run character:exe for the installed build (which always reads PoB's own file, so it
 // skips the step that changes the character).
-import { spawn } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -14,6 +14,18 @@ import electron from 'electron';
 const PORT = 9342;
 const POB = path.join(process.env.APPDATA, 'Path of Building Community (PoE2)');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const item = (...lines) => lines.join('\r\n');
+const RING = item('Item Class: Rings', 'Rarity: Rare', 'Test Loop', 'Ruby Ring', '--------', 'Requires: Level 40', '--------', 'Item Level: 80',
+  '--------', '+25% to Fire Resistance (implicit)', '--------', '+80 to maximum Life', '+40% to Cold Resistance', '+38% to Lightning Resistance');
+const BELT = item('Item Class: Belts', 'Rarity: Magic', 'Heavy Belt of the Whelpling', '--------', 'Item Level: 60', '--------', '+60 to maximum Life');
+/** How many LuaJITs are running: Path of Building's calculations. */
+const luajits = () => {
+  try {
+    return (execSync('tasklist /fi "imagename eq luajit.exe" /fo csv /nh').toString().match(/luajit/gi) ?? []).length;
+  } catch {
+    return 0;
+  }
+};
 async function until(check, what, ms = 60000) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) if (await check()) return;
   throw new Error(`Timed out waiting for ${what}`);
@@ -50,6 +62,7 @@ const charFile = path.join(profile, 'poe_api_response.json');
 fs.writeFileSync(charFile, JSON.stringify(response));
 fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ hotkeys: { panel: '', check: '', wiki: '' } }));
 const before = snapshot(POB);
+const luajitsBefore = luajits();
 const exe = process.argv[2];
 const app = spawn(exe ?? electron, [...(exe ? [] : ['.']), `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`], {
   stdio: 'ignore', env: { ...process.env, TOOLBELT_CHARACTER_FILE: charFile },
@@ -58,6 +71,7 @@ let failed = false;
 try {
   const panel = await connect('#panel');
   const text = (id) => panel.run(`document.getElementById('${id}').innerText`);
+  await until(() => panel.run(`!!document.querySelector('nav button')`), 'the panel to load', 10000);
   assert.equal(await panel.run(`document.querySelector('nav button').dataset.tab`), 'character');
   await until(async () => (await panel.run(`document.querySelector('nav button').getAttribute('aria-selected')`)) === 'true', 'the Character tab to open first', 10000);
   await until(async () => !(await panel.run(`document.getElementById('char-body').hidden`)), 'the character sheet');
@@ -72,8 +86,10 @@ try {
   assert.match(await text('char-resists'), /Fire\s+-?\d+%/);
   const tips = await panel.run(`[...document.querySelectorAll('#char-tips li')].map((li) => li.innerText)`);
   assert.ok(tips.length > 0);
-  const weapons = await panel.run(`document.querySelectorAll('#char-weapons li.gear').length`);
-  console.log(`ok: ${await text('char-name')}, ${await text('char-class')}: ${await text('char-dps')} DPS with ${await panel.run(`document.getElementById('char-skill').value`)}, ${options.length} skills, ${weapons} weapons, ${tips.length} tips`);
+  const worn = await panel.run(`document.querySelectorAll('#char-doll .slot:not(.empty)').length`);
+  assert.ok(worn > 0);
+  assert.ok(await panel.run(`!!document.querySelector('#char-doll .slot-caption')`), 'a weapon or armour shows its DPS or defences');
+  console.log(`ok: ${await text('char-name')}, ${await text('char-class')}: ${await text('char-dps')} DPS with ${await panel.run(`document.getElementById('char-skill').value`)}, ${options.length} skills, ${worn} items worn, ${tips.length} tips`);
   for (const t of tips) console.log(`   - ${t.split('\n')[0]}`);
 
   // Choosing another skill shows its damage, and is saved for this character.
@@ -86,13 +102,40 @@ try {
     console.log(`ok: switching to ${other} shows ${await text('char-dps')} DPS, and the choice is saved`);
   }
 
+  // Path of Building compares an item with the gear: the first one loads PoB, later ones are quick.
+  let started = Date.now();
+  const ring = await panel.run(`window.toolbelt.compareItem(${JSON.stringify(RING)})`);
+  const firstMs = Date.now() - started;
+  assert.equal(ring.error, undefined);
+  assert.equal(ring.item.name, 'Test Loop');
+  assert.deepEqual(ring.slots.map((s) => s.slot).sort(), ['Ring', 'Ring2']);
+  assert.ok(ring.slots.every((s) => ['better', 'worse', 'mixed', 'same'].includes(s.verdict) && s.lines.length > 0));
+  await until(async () => (await panel.run(`document.querySelector('#char-doll .best')?.dataset.slot`)) === ring.slots[0].slot, 'the ring slot to light up', 5000);
+  assert.match(await text('char-compare'), /Test Loop[\s\S]*(Better|Worse|Trade-off|About the same)/);
+  started = Date.now();
+  const again = await panel.run(`window.toolbelt.compareItem(${JSON.stringify(RING)})`);
+  const againMs = Date.now() - started;
+  assert.deepEqual(again.slots.map((s) => s.changes), ring.slots.map((s) => s.changes));
+  assert.ok(againMs < 2000, `the second comparison took ${againMs}ms`);
+  for (const s of ring.slots) console.log(`   - ${s.name}: ${s.verdict}, ${s.changes.slice(0, 3).map((c) => c.text).join(', ')}`);
+  console.log(`ok: a ring is compared in both ring slots (${firstMs}ms with loading PoB, then ${againMs}ms)`);
+  const currency = await panel.run(`window.toolbelt.compareItem('Rarity: Currency\\nDivine Orb').then(() => 'compared', (e) => e.message)`);
+  assert.match(currency, /Only gear you can wear/);
+
   // A new import (here, the same character without a belt) updates the sheet by itself.
   if (!exe) {
-  const beltless = { character: { ...response.character, equipment: response.character.equipment.filter((e) => e.inventoryId !== 'Belt') } };
-  fs.writeFileSync(charFile, JSON.stringify(beltless));
-  await until(async () => (await text('char-tips')).includes('Belt'), 'the new import', 60000);
-  assert.ok(!(await text('char-gear')).includes('\nBelt\n'));
-  console.log('ok: a new import updates the sheet, and an empty belt slot is a tip');
+    const beltless = { character: { ...response.character, equipment: response.character.equipment.filter((e) => e.inventoryId !== 'Belt') } };
+    fs.writeFileSync(charFile, JSON.stringify(beltless));
+    await until(async () => (await text('char-tips')).includes('Belt'), 'the new import', 60000);
+    assert.equal(await panel.run(`document.querySelector('#char-doll [data-slot=Belt]').className`), 'slot empty');
+    console.log('ok: a new import updates the sheet, and an empty belt slot is a tip');
+    // PoB is loaded again with the new character, so a belt goes in the empty slot.
+    const belt = await panel.run(`window.toolbelt.compareItem(${JSON.stringify(BELT)})`);
+    assert.equal(belt.error, undefined);
+    assert.equal(belt.slots[0].slot, 'Belt');
+    assert.equal(belt.slots[0].replacing, undefined);
+    assert.ok(belt.slots[0].changes.some((c) => /life/.test(c.text) && c.good), JSON.stringify(belt.slots[0].changes));
+    console.log(`ok: after a new import, a belt goes in the empty belt slot: ${belt.slots[0].changes.map((c) => c.text).join(', ')}`);
   }
 
   assert.equal(snapshot(POB), before, 'nothing in Path of Building\'s folder changed');
@@ -105,6 +148,11 @@ try {
 } finally {
   app.kill();
   await sleep(1500);
+  // Path of Building stops when Toolbelt does, even when it's killed.
+  if (!failed) {
+    await until(() => luajits() <= luajitsBefore, 'Path of Building to stop', 10000).catch((err) => { failed = true; console.error(err); });
+    if (!failed) console.log('ok: Path of Building stopped with Toolbelt');
+  }
   fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
 }
 process.exit(failed ? 1 : 0);

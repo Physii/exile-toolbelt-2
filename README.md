@@ -17,9 +17,14 @@ Toolbelt checks GitHub for updates, and keeps your settings, notes and saved sea
 ## What it does
 
 - **Character:** import your character in [Path of Building (PoE2)](https://pathofbuilding.community/) and Toolbelt
-  shows its weapons, gear, defences and resistances, each skill's damage as PoB works it out (pick your main skill),
-  and where the build is lacking, such as resistances under the cap or missing attributes. It updates by itself each
-  time you import again. It needs PoB installed, and never sees your login: PoB does the import.
+  shows its equipment laid out like the game's, with each weapon's DPS and each armour piece's defences above it and
+  the full item on hover. It also shows defences and resistances, each skill's damage as PoB works it out (pick your
+  main skill), and where the build is lacking, such as resistances under the cap or missing attributes. It updates by
+  itself each time you import again. It needs PoB installed, and never sees your login: PoB does the import.
+- **Better or worse?** Price-check gear with Ctrl+D and the price panel says whether it's better or worse than what
+  you're wearing, or a trade-off: your main skill's damage, effective health, resistances, movement speed and life,
+  as Path of Building works them out. Rings are compared in both ring slots. On the Character tab the slot it fits
+  lights up, with everything PoB lists. You can also copy an item in game (Ctrl+C) and paste it there.
 - **Price check:** hover over an item and press Ctrl+D. Choose which mods matter, starting from the exact numbers on
   your item, then search live listings. Waystones are searched by tier and drop chance. Rare items can also be searched
   for open prefixes and suffixes, to find a base with room to craft. No sign-in needed.
@@ -63,6 +68,8 @@ You can change these in Settings.
   hide their mods.
 - **Character numbers are Path of Building's**, against its default enemy and settings. They're close to the game's
   tooltips but not always the same. The tips are rules of thumb, apart from capped resistances and requirements.
+  Weapons are compared with the weapon set PoB uses, which is the first one unless you change it in PoB. The first
+  comparison takes a few seconds while PoB loads. PoB stays loaded (about 300 MB) for 15 minutes after the last one.
 - Toolbelt never reads or changes the game's memory. The only game file it reads is the log (`logs\Client.txt`), for
   the leveling companion, and it never writes to it.
 

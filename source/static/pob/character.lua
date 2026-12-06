@@ -215,14 +215,15 @@ local STATS = {
 	"LifeLeechGainRate", "ManaLeechGainRate",
 }
 
-local function run()
+-- Loads PoB and imports the character. Returns the character, or nil and a problem.
+local function loadBuild()
 	local dkjson = require("dkjson")
 	local f = assert(io.open(charFile, "r"))
 	local data = dkjson.decode(f:read("*a"))
 	f:close()
 	local char = type(data) == "table" and (data.character or data)
 	if type(char) ~= "table" or not char.equipment then
-		return { error = "That file has no character in it." }
+		return nil, "That file has no character in it."
 	end
 
 	dofile("Launch.lua")
@@ -231,7 +232,7 @@ local function run()
 	runCallback("OnInit")
 	runCallback("OnFrame")
 	if mainObject.promptMsg then
-		return { error = tostring(mainObject.promptMsg) }
+		return nil, tostring(mainObject.promptMsg)
 	end
 	mainObject.main:SetMode("BUILD", false, "")
 	runCallback("OnFrame")
@@ -240,6 +241,12 @@ local function run()
 	build.importTab:ImportItemsAndSkills(char)
 	runCallback("OnFrame")
 	build.calcsTab:BuildOutput()
+	return char
+end
+
+local function run()
+	local char, problem = loadBuild()
+	if not char then return { error = problem } end
 
 	local out = build.calcsTab.mainOutput
 	local stats = { }
@@ -298,5 +305,114 @@ local function run()
 	}
 end
 
-local ok, result = pcall(run)
-finish(ok and result or { error = tostring(result) })
+-- ---- Comparing items: luajit character.lua <character.json> - serve ----
+-- Loads the character once, then reads one request a line from stdin: {"id", "text" (an item as the game copies it),
+-- "group" and "part" (the main skill)}. For each slot the item fits, PoB works out the character with the item there
+-- instead, just like its own "Equipping this item will give you" tooltip. Answers are stdout lines starting "@@", as
+-- PoB prints other things too.
+
+-- The numbers Toolbelt sums up itself. PoB's own list of changes comes as lines too.
+local KEYS = {
+	"Life", "EnergyShield", "Mana", "Spirit", "SpiritUnreserved", "Armour", "Evasion", "TotalEHP", "BlockChance", "EffectiveMovementSpeedMod",
+	"FireResist", "ColdResist", "LightningResist", "ChaosResist", "Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt",
+}
+
+local function damage(o)
+	if not o then return nil end
+	local own = num(o.CombinedDPS) or 0
+	local minion = o.Minion and num(o.Minion.CombinedDPS) or 0
+	return math.max(own, minion)
+end
+
+local function serve()
+	local dkjson = require("dkjson")
+	local function answer(t)
+		io.write("@@", dkjson.encode(t), "\n")
+		io.flush()
+	end
+	local char, problem = loadBuild()
+	if not char then
+		answer({ error = problem })
+		return
+	end
+	answer({ ready = true })
+
+	local function useSkill(group, part)
+		local g = build.skillsTab.socketGroupList[group or 0]
+		if not g then return end
+		if build.mainSocketGroup ~= group or g.mainActiveSkill ~= part then
+			build.mainSocketGroup = group
+			g.mainActiveSkill = part or 1
+			build.calcsTab:BuildOutput()
+		end
+	end
+
+	local function compare(req)
+		useSkill(req.group, req.part)
+		local item = new("Item", (req.text or ""):gsub("\r", ""))
+		if not item.base then return { error = "Path of Building doesn't know this item." } end
+		local items = build.itemsTab
+		local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
+		local second = items.activeItemSet.useSecondWeaponSet and 2 or 1
+		local slots = { }
+		for slotName, slot in pairs(items.slots) do
+			if items:IsItemValidForSlot(item, slotName) and not slot.inactive and (not slot.weaponSet or slot.weaponSet == second)
+				and slot.shown() and not slot.nodeId then
+				table.insert(slots, slot)
+			end
+		end
+		table.sort(slots, function(a, b) return a.slotName < b.slotName end)
+		local out = { }
+		for _, slot in ipairs(slots) do
+			local old = items.items[slot.selItemId]
+			local output = calcFunc({ repSlotName = slot.slotName, repItem = item })
+			local lines = { }
+			local tip = { AddLine = function(_, _, text)
+				for line in tostring(text):gmatch("[^\n]+") do
+					local shown = StripEscapes(line)
+					if shown ~= "" then
+						local good
+						if line:find(colorCodes.POSITIVE, 1, true) then good = true
+						elseif line:find(colorCodes.NEGATIVE, 1, true) then good = false end
+						table.insert(lines, { text = shown, good = good })
+					end
+				end
+			end, AddSeparator = function() end }
+			build:AddStatComparesToTooltip(tip, calcBase, output, "")
+			local before, after = { }, { }
+			for _, key in ipairs(KEYS) do
+				before[key] = num(calcBase[key])
+				after[key] = num(output[key])
+			end
+			before.Damage = damage(calcBase)
+			after.Damage = damage(output)
+			table.insert(out, {
+				slot = slot.slotName, label = slot.label or slot.slotName,
+				replacing = old and { name = old.name, rarity = old.rarity } or nil,
+				lines = lines, before = before, after = after,
+			})
+		end
+		return { item = { name = item.name, rarity = item.rarity, base = item.baseName }, slots = out }
+	end
+
+	for line in io.lines() do
+		local req = dkjson.decode(line)
+		if type(req) == "table" then
+			local ok, result = pcall(compare, req)
+			if not ok then result = { error = tostring(result) } end
+			result.id = req.id
+			answer(result)
+		end
+	end
+end
+
+if arg[3] == "serve" then
+	local ok, err = pcall(serve)
+	if not ok then
+		io.write("@@", require("dkjson").encode({ error = tostring(err) }), "\n")
+		io.flush()
+	end
+else
+	local ok, result = pcall(run)
+	finish(ok and result or { error = tostring(result) })
+end

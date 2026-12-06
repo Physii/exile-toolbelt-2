@@ -41,7 +41,17 @@ export interface GearItem {
   slot: string;
   name: string; base: string; rarity: string;
   icon?: string; ilvl?: number; corrupted?: boolean;
-  properties: { name: string; value: string }[];
+  /** Its size in inventory cells. */
+  w?: number; h?: number;
+  /** Such as Spear or Body Armour, as the game shows it at the top of the tooltip. */
+  itemClass?: string;
+  /** augmented: changed by its mods or quality, which the game shows in blue. */
+  properties: { name: string; value: string; augmented?: boolean }[];
+  /** "Level 70, 41 Str, 115 Dex". */
+  requirements?: string;
+  /** Skills it grants, and the runes and soul cores in its sockets. */
+  skills?: string[];
+  socketed?: string[];
   mods: { kind: ModKind; text: string }[];
   weapon?: WeaponStats;
 }
@@ -120,14 +130,47 @@ export function readGear(equipment: any[]): GearItem[] {
     icon: typeof e.icon === 'string' && e.icon.startsWith('https://web.poecdn.com/') ? e.icon : undefined,
     ilvl: e.ilvl || undefined,
     corrupted: !!e.corrupted,
+    w: Number(e.w) || undefined, h: Number(e.h) || undefined,
+    itemClass: (e.properties ?? []).filter((p: ApiProperty) => !p.values?.length).map((p: ApiProperty) => plain(p.name))[0],
     properties: (e.properties ?? []).filter((p: ApiProperty) => p.values?.length).map((p: ApiProperty) => ({
       name: plain(p.name).replace(/\{(\d)\}/g, (_, n) => p.values?.[Number(n)]?.[0] ?? ''),
       value: /\{\d\}/.test(p.name) ? '' : p.values!.map(([v]) => v).join(', '),
+      augmented: p.values!.some(([, kind]) => kind === 1) || undefined,
     })),
+    requirements: requirementText(e.requirements),
+    skills: (e.grantedSkills ?? []).map((s: ApiProperty) => s.values?.[0]?.[0]).filter(Boolean).map(plain),
+    socketed: (e.socketedItems ?? []).filter((s: any) => !s.support && /Rune|Soul Core|Idol|Talisman/i.test(`${s.typeLine} ${s.baseType ?? ''}`))
+      .map((s: any) => plain(s.typeLine)),
     mods: MOD_KEYS.flatMap(([key, kind]) => (e[key] ?? []).map((text: string) => ({ kind, text: plain(text) }))),
     weapon: /^(Weapon|Offhand)2?$/.test(e.inventoryId) ? weaponStats(e.properties ?? []) : undefined,
   }));
   return items.sort((a, b) => slotOrder(a.slot) - slotOrder(b.slot));
+}
+
+function requirementText(reqs?: ApiProperty[]): string | undefined {
+  const parts = (reqs ?? []).map((r) => {
+    const value = r.values?.[0]?.[0];
+    if (!value) return '';
+    const name = plain(r.name);
+    return name === 'Level' ? `Level ${value}` : `${value} ${name}`;
+  }).filter(Boolean);
+  return parts.length ? parts.join(', ') : undefined;
+}
+
+const DEFENCES: [RegExp, string][] = [[/^Armour$/, 'AR'], [/^Evasion Rating$/, 'EV'], [/^Energy Shield$/, 'ES'], [/^Block chance$/i, 'block'], [/^Spirit$/, 'Spirit']];
+
+/**
+ * The line shown above an item on the Character tab: a weapon's DPS, or the defences on armour (and a sceptre's Spirit).
+ * Jewellery and flasks have none.
+ */
+export function gearCaption(g: GearItem): string {
+  if (g.weapon) return `${Math.round(g.weapon.dps).toLocaleString('en-US')} DPS`;
+  const parts: string[] = [];
+  for (const [re, short] of DEFENCES) {
+    const p = g.properties.find((x) => re.test(x.name));
+    if (p?.value) parts.push(`${p.value} ${short}`);
+  }
+  return parts.join(' · ');
 }
 
 const SLOTS = ['Weapon', 'Offhand', 'Weapon2', 'Offhand2', 'Helm', 'BodyArmour', 'Gloves', 'Boots', 'Amulet', 'Ring', 'Ring2', 'Belt'];

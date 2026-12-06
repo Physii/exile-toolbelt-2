@@ -75,6 +75,12 @@ Run every command below in this folder.
   A new PoB version works the character out again. `src/shared/character.ts` turns PoB's numbers and the items into
   the sheet and its tips (tested by `tests/character.test.ts`). `npm run character` tests it with the real PoB on a
   copy of its last character and checks PoB's folder is unchanged.
+- **Comparing gear:** `character.compare` keeps `character.lua` running in serve mode (`static/pob/README.md`), started by
+  the first comparison and stopped 15 minutes after the last, or when the character is worked out again. A price check
+  of identified gear (`canCompare`) asks it while the price loads, and the popup shows the answer; the panel's Character
+  tab shows the last one too. `src/shared/compare.ts` turns PoB's before-and-after numbers into a verdict per slot
+  (tested by `tests/compare.test.ts`, on real PoB answers saved in `tests/fixtures/pob-compare.json`). `npm run
+  character` compares a ring and a belt with the real PoB.
 - **Leveling companion:** `src/shared/client-log.ts` reads log lines and keeps the run (tested by
   `tests/client-log.test.ts`). `src/main/leveling.ts` finds Client.txt (standalone install, or Steam libraries from
   `libraryfolders.vdf`), reads its end at start and new lines once a second, and saves the run and notes in

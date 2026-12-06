@@ -1,0 +1,520 @@
+[
+ {
+  "id": 1,
+  "item": {
+   "base": "Ruby Ring",
+   "name": "Test Loop, Ruby Ring",
+   "rarity": "RARE"
+  },
+  "slots": [
+   {
+    "after": {
+     "Armour": 215,
+     "BlockChance": 0,
+     "ChaosResist": 29,
+     "ColdResist": 75,
+     "Damage": 1602.162816358,
+     "Dex": 182,
+     "EffectiveMovementSpeedMod": 1.077,
+     "EnergyShield": 1812,
+     "Evasion": 5450,
+     "FireResist": 75,
+     "Int": 64,
+     "Life": 1621,
+     "LightningResist": 75,
+     "Mana": 549,
+     "ReqDex": 126,
+     "ReqInt": 57,
+     "ReqStr": 40,
+     "Spirit": 145,
+     "SpiritUnreserved": 20,
+     "Str": 54,
+     "TotalEHP": 10842.786797042
+    },
+    "before": {
+     "Armour": 215,
+     "BlockChance": 0,
+     "ChaosResist": 29,
+     "ColdResist": 61,
+     "Damage": 2573.2995005421,
+     "Dex": 162,
+     "EffectiveMovementSpeedMod": 1.077,
+     "EnergyShield": 1812,
+     "Evasion": 5450,
+     "FireResist": 75,
+     "Int": 64,
+     "Life": 1537,
+     "LightningResist": 60,
+     "Mana": 549,
+     "ReqDex": 126,
+     "ReqInt": 57,
+     "ReqStr": 40,
+     "Spirit": 145,
+     "SpiritUnreserved": 20,
+     "Str": 54,
+     "TotalEHP": 9265.4602903501
+    },
+    "label": "Ring 1",
+    "lines": [
+     {
+      "good": false,
+      "text": "-212.2 Average Damage (-37.7%)"
+     },
+     {
+      "good": false,
+      "text": "-971.1 Hit DPS (-37.7%)"
+     },
+     {
+      "good": true,
+      "text": "+20 Dexterity"
+     },
+     {
+      "good": true,
+      "text": "+1,577 Effective Hit Pool (+17.0%)"
+     },
+     {
+      "good": true,
+      "text": "+91 Phys Max Hit (+2.6%)"
+     },
+     {
+      "good": true,
+      "text": "+4,665 Elemental Max Hit (+57.6%)"
+     },
+     {
+      "good": true,
+      "text": "+326 Fire Max Hit (+2.6%)"
+     },
+     {
+      "good": true,
+      "text": "+4,472 Cold Max Hit (+53.9%)"
+     },
+     {
+      "good": true,
+      "text": "+4,665 Lightning Max Hit (+57.6%)"
+     },
+     {
+      "good": true,
+      "text": "+129 Chaos Max Hit (+3.6%)"
+     },
+     {
+      "good": true,
+      "text": "+84 Total Life (+5.5%)"
+     },
+     {
+      "good": true,
+      "text": "+25% Fire Res. Over Max"
+     },
+     {
+      "good": true,
+      "text": "+14% Cold Resistance"
+     },
+     {
+      "good": true,
+      "text": "+26% Cold Res. Over Max"
+     },
+     {
+      "good": true,
+      "text": "+15% Lightning Resistance"
+     },
+     {
+      "good": true,
+      "text": "+23% Lightning Res. Over Max"
+     }
+    ],
+    "replacing": {
+     "name": "Golem Grip, Gold Ring",
+     "rarity": "RARE"
+    },
+    "slot": "Ring 1"
+   },
+   {
+    "after": {
+     "Armour": 215,
+     "BlockChance": 0,
+     "ChaosResist": 29,
+     "ColdResist": 75,
+     "Damage": 2377.77908043,
+     "Dex": 182,
+     "EffectiveMovementSpeedMod": 1.077,
+     "EnergyShield": 1812,
+     "Evasion": 5450,
+     "FireResist": 63,
+     "Int": 64,
+     "Life": 1576,
+     "LightningResist": 61,
+     "Mana": 549,
+     "ReqDex": 126,
+     "ReqInt": 57,
+     "ReqStr": 40,
+     "Spirit": 145,
+     "SpiritUnreserved": 20,
+     "Str": 54,
+     "TotalEHP": 9507.1093712106
+    },
+    "before": {
+     "Armour": 215,
+     "BlockChance": 0,
+     "ChaosResist": 29,
+     "ColdResist": 61,
+     "Damage": 2573.2995005421,
+     "Dex": 162,
+     "EffectiveMovementSpeedMod": 1.077,
+     "EnergyShield": 1812,
+     "Evasion": 5450,
+     "FireResist": 75,
+     "Int": 64,
+     "Life": 1537,
+     "LightningResist": 60,
+     "Mana": 549,
+     "ReqDex": 126,
+     "ReqInt": 57,
+     "ReqStr": 40,
+     "Spirit": 145,
+     "SpiritUnreserved": 20,
+     "Str": 54,
+     "TotalEHP": 9265.4602903501
+    },
+    "label": "Ring 2",
+    "lines": [
+     {
+      "good": false,
+      "text": "-42.7 Average Damage (-7.6%)"
+     },
+     {
+      "good": false,
+      "text": "-195.5 Hit DPS (-7.6%)"
+     },
+     {
+      "good": true,
+      "text": "+20 Dexterity"
+     },
+     {
+      "good": true,
+      "text": "+242 Effective Hit Pool (+2.6%)"
+     },
+     {
+      "good": true,
+      "text": "+42 Phys Max Hit (+1.2%)"
+     },
+     {
+      "good": false,
+      "text": "-3,625 Fire Max Hit (-29.1%)"
+     },
+     {
+      "good": true,
+      "text": "+4,297 Cold Max Hit (+51.8%)"
+     },
+     {
+      "good": true,
+      "text": "+294 Lightning Max Hit (+3.6%)"
+     },
+     {
+      "good": true,
+      "text": "+60 Chaos Max Hit (+1.7%)"
+     },
+     {
+      "good": true,
+      "text": "+39 Total Life (+2.5%)"
+     },
+     {
+      "good": false,
+      "text": "-12% Fire Resistance"
+     },
+     {
+      "good": false,
+      "text": "-10% Fire Res. Over Max"
+     },
+     {
+      "good": true,
+      "text": "+14% Cold Resistance"
+     },
+     {
+      "good": true,
+      "text": "+10% Cold Res. Over Max"
+     },
+     {
+      "good": true,
+      "text": "+1% Lightning Resistance"
+     }
+    ],
+    "replacing": {
+     "name": "Brimstone Grip, Prismatic Ring",
+     "rarity": "RARE"
+    },
+    "slot": "Ring 2"
+   }
+  ]
+ },
+ {
+  "id": 2,
+  "item": {
+   "base": "Treerunner Shoes",
+   "name": "Dread Stride, Treerunner Shoes",
+   "rarity": "RARE"
+  },
+  "slots": [
+   {
+    "after": {
+     "Armour": 215,
+     "BlockChance": 0,
+     "ChaosResist": 29,
+     "ColdResist": 35,
+     "Damage": 2573.2995005421,
+     "Dex": 162,
+     "EffectiveMovementSpeedMod": 1.368,
+     "EnergyShield": 1714,
+     "Evasion": 5097,
+     "FireResist": 75,
+     "Int": 64,
+     "Life": 1476,
+     "LightningResist": 32,
+     "Mana": 470,
+     "ReqDex": 126,
+     "ReqInt": 57,
+     "ReqStr": 40,
+     "Spirit": 145,
+     "SpiritUnreserved": 20,
+     "Str": 54,
+     "TotalEHP": 7059.492283873
+    },
+    "before": {
+     "Armour": 215,
+     "BlockChance": 0,
+     "ChaosResist": 29,
+     "ColdResist": 61,
+     "Damage": 2573.2995005421,
+     "Dex": 162,
+     "EffectiveMovementSpeedMod": 1.077,
+     "EnergyShield": 1812,
+     "Evasion": 5450,
+     "FireResist": 75,
+     "Int": 64,
+     "Life": 1537,
+     "LightningResist": 60,
+     "Mana": 549,
+     "ReqDex": 126,
+     "ReqInt": 57,
+     "ReqStr": 40,
+     "Spirit": 145,
+     "SpiritUnreserved": 20,
+     "Str": 54,
+     "TotalEHP": 9265.4602903501
+    },
+    "label": "Boots",
+    "lines": [
+     {
+      "good": false,
+      "text": "-2,206 Effective Hit Pool (-23.8%)"
+     },
+     {
+      "good": false,
+      "text": "-165 Phys Max Hit (-4.7%)"
+     },
+     {
+      "good": false,
+      "text": "-587 Fire Max Hit (-4.7%)"
+     },
+     {
+      "good": false,
+      "text": "-3,412 Cold Max Hit (-41.1%)"
+     },
+     {
+      "good": false,
+      "text": "-3,425 Lightning Max Hit (-42.3%)"
+     },
+     {
+      "good": false,
+      "text": "-162 Chaos Max Hit (-4.5%)"
+     },
+     {
+      "good": false,
+      "text": "-61 Total Life (-4.0%)"
+     },
+     {
+      "good": false,
+      "text": "-79 Total Mana (-14.4%)"
+     },
+     {
+      "good": false,
+      "text": "-6.3 Mana Regen"
+     },
+     {
+      "good": false,
+      "text": "-98 Energy Shield (-5.4%)"
+     },
+     {
+      "good": false,
+      "text": "-353 Evasion Rating (-6.5%)"
+     },
+     {
+      "good": false,
+      "text": "-1% Evade Chance"
+     },
+     {
+      "good": true,
+      "text": "+1% Fire Res. Over Max"
+     },
+     {
+      "good": false,
+      "text": "-26% Cold Resistance"
+     },
+     {
+      "good": false,
+      "text": "-28% Lightning Resistance"
+     },
+     {
+      "good": true,
+      "text": "+29.1% Movement Speed Modifier"
+     },
+     {
+      "good": true,
+      "text": "+8.7% Skill Movement Speed"
+     }
+    ],
+    "replacing": {
+     "name": "Blood Track, Treerunner Shoes",
+     "rarity": "RARE"
+    },
+    "slot": "Boots"
+   }
+  ]
+ },
+ {
+  "id": 3,
+  "item": {
+   "base": "Rider Bow",
+   "name": "Oblivion Strike, Rider Bow",
+   "rarity": "RARE"
+  },
+  "slots": [
+   {
+    "after": {
+     "Armour": 215,
+     "BlockChance": 0,
+     "ChaosResist": 29,
+     "ColdResist": 61,
+     "Damage": 0,
+     "Dex": 162,
+     "EffectiveMovementSpeedMod": 1.077,
+     "EnergyShield": 1812,
+     "Evasion": 4880,
+     "FireResist": 75,
+     "Int": 64,
+     "Life": 1537,
+     "LightningResist": 60,
+     "Mana": 549,
+     "ReqDex": 126,
+     "ReqInt": 57,
+     "ReqStr": 40,
+     "Spirit": 145,
+     "SpiritUnreserved": 20,
+     "Str": 54,
+     "TotalEHP": 8977.4708743325
+    },
+    "before": {
+     "Armour": 215,
+     "BlockChance": 0,
+     "ChaosResist": 29,
+     "ColdResist": 61,
+     "Damage": 2573.2995005421,
+     "Dex": 162,
+     "EffectiveMovementSpeedMod": 1.077,
+     "EnergyShield": 1812,
+     "Evasion": 5450,
+     "FireResist": 75,
+     "Int": 64,
+     "Life": 1537,
+     "LightningResist": 60,
+     "Mana": 549,
+     "ReqDex": 126,
+     "ReqInt": 57,
+     "ReqStr": 40,
+     "Spirit": 145,
+     "SpiritUnreserved": 20,
+     "Str": 54,
+     "TotalEHP": 9265.4602903501
+    },
+    "label": "Weapon 1",
+    "lines": [
+     {
+      "good": false,
+      "text": "-562.3 Average Damage"
+     },
+     {
+      "good": false,
+      "text": "-4.53 Attack Rate"
+     },
+     {
+      "good": false,
+      "text": "-5.60% Crit Chance"
+     },
+     {
+      "good": false,
+      "text": "-5.60% Effective Crit Chance"
+     },
+     {
+      "good": false,
+      "text": "-212% Crit Multiplier"
+     },
+     {
+      "good": false,
+      "text": "-100% Hit Chance"
+     },
+     {
+      "good": false,
+      "text": "-2,573.3 Hit DPS"
+     },
+     {
+      "good": false,
+      "text": "-2,573.3 Total DPS inc. Bleed"
+     },
+     {
+      "good": false,
+      "text": "-2,573.3 Total DPS inc. Ignite"
+     },
+     {
+      "good": false,
+      "text": "-2,573.3 Total DPS inc. Poison"
+     },
+     {
+      "good": false,
+      "text": "-0.5m AoE Radius"
+     },
+     {
+      "good": true,
+      "text": "-51 Mana Cost"
+     },
+     {
+      "good": true,
+      "text": "-231.09 Mana Cost per second"
+     },
+     {
+      "good": false,
+      "text": "-288 Effective Hit Pool (-3.1%)"
+     },
+     {
+      "good": false,
+      "text": "-13.7 Life Leech/On Hit Rate"
+     },
+     {
+      "good": false,
+      "text": "-570 Evasion Rating (-10.5%)"
+     },
+     {
+      "good": false,
+      "text": "-2% Evade Chance"
+     },
+     {
+      "good": false,
+      "text": "-32.3% Skill Movement Speed"
+     }
+    ],
+    "replacing": {
+     "name": "Gloom Edge, Winged Spear",
+     "rarity": "RARE"
+    },
+    "slot": "Weapon 1"
+   }
+  ]
+ }
+]

@@ -13,7 +13,9 @@ const { searchBuilder } = await import(`file://${path.resolve('dist/test-search.
 const build = searchBuilder(JSON.parse(fs.readFileSync('static/trade-data.json', 'utf8')));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const { bodyArmour: ARMOUR } = await import(`file://${path.resolve('dist/test-items.mjs').replaceAll('\\', '/')}`);
+const { judge } = await import(`file://${path.resolve('dist/test-compare.mjs').replaceAll('\\', '/')}`);
+const [ringAnswer, , bowAnswer] = JSON.parse(fs.readFileSync('tests/fixtures/pob-compare.json', 'utf8'));
+const { bow: BOW, bodyArmour: ARMOUR } = await import(`file://${path.resolve('dist/test-items.mjs').replaceAll('\\', '/')}`);
 
 async function main() {
   const preload = path.join(app.getPath('userData'), 'preload.cjs');
@@ -232,6 +234,27 @@ async function main() {
   assert.deepEqual(await picks(), ['Temporalis 6,500 div:false', 'Cloak of Flame No price:true']);
   await shot('panel-unidentified');
   console.log('ok: an unidentified unique lists every unique on its base with its art, even unpriced ones, and picking one searches for it');
+
+  // Gear is compared with what the character wears, once Path of Building has worked it out.
+  win.setContentSize(560, 1440);
+  const bowItem = { itemClass: 'Bows', rarity: 'Rare', name: 'Oblivion Strike', baseType: 'Rider Bow', itemLevel: 80, sockets: 0, quality: 0, stack: 1, corrupted: false, identified: true };
+  const bowCheck = { id: 7, item: bowItem, search: build(BOW), exact: [], other: [] };
+  await send({ ...bowCheck, loading: true, comparing: true });
+  await sleep(100);
+  const card = () => run(`document.querySelector('.card').innerText`);
+  assert.match(await card(), /Comparing with your gear…/);
+  await send({ ...bowCheck, compare: judge(bowAnswer, 'Twister') });
+  await sleep(100);
+  assert.match(await card(), /Worse than your weapon\s+−100% Twister damage\s+−3.1% effective health/);
+  await shot('panel-compare');
+  // A ring fits two slots: the best in full, then a line for the other.
+  await send({ id: 8, item: { ...bowItem, itemClass: 'Rings', name: 'Test Loop', baseType: 'Ruby Ring' }, exact: [], other: [], compare: judge(ringAnswer, 'Twister') });
+  await sleep(100);
+  assert.match(await card(), /Trade-off against your right ring[\s\S]*Trade-off against your left ring: −38% Twister damage/);
+  await send({ id: 9, item: bowItem, exact: [], other: [], compare: { item: { name: '', rarity: '' }, slots: [], error: 'Import your character in Path of Building to compare items with your gear.' } });
+  await sleep(100);
+  assert.match(await card(), /Import your character in Path of Building/);
+  console.log('ok: gear says whether it is better or worse than what the character wears, slot by slot');
 
   assert.deepEqual(problems, []);
   console.log('Price panel test passed');

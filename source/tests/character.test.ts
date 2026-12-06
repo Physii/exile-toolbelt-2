@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mainSkill, makeSheet, plain, readGear, skillList, tips, weaponStats, type PobSkill } from '../src/shared/character.ts';
+import { gearCaption, mainSkill, makeSheet, plain, readGear, skillList, tips, weaponStats, type PobSkill } from '../src/shared/character.ts';
 
 // A made-up character in the shape GGG's character API sends.
 const spear = {
@@ -56,6 +56,25 @@ test('gear comes in slot order with its mods, and flasks last', () => {
   assert.equal(gear[0].mods[2].text, '+31% to Lightning Resistance');
   assert.equal(gear[0].weapon?.dps, 400);
   assert.equal(gear[2].properties[0].name, 'Recovers 285 Mana over 3.50 Seconds');
+});
+
+test('gear keeps what its tooltip shows, and the line above it on the character screen', () => {
+  const [weapon, shoes] = readGear([
+    { ...spear, w: 1, h: 4, requirements: [{ name: 'Level', values: [['70', 0]] }, { name: '[Dexterity|Dex]', values: [['115', 0]] }],
+      grantedSkills: [{ name: 'Grants Skill', values: [['Spear Throw', 25]] }], socketedItems: [{ typeLine: 'Greater Iron Rune' }, { typeLine: 'Spear Throw' }] },
+    boots,
+  ]);
+  assert.equal(weapon.itemClass, 'Spear');
+  assert.deepEqual([weapon.w, weapon.h], [1, 4]);
+  assert.equal(weapon.requirements, 'Level 70, 115 Dex');
+  assert.deepEqual(weapon.skills, ['Spear Throw']);
+  assert.deepEqual(weapon.socketed, ['Greater Iron Rune']);
+  assert.equal(weapon.properties[0].augmented, true);
+  assert.equal(weapon.properties.find((p) => p.name === 'Critical Hit Chance')?.augmented, undefined);
+  assert.equal(gearCaption(weapon), '400 DPS');
+  assert.equal(gearCaption(shoes), '234 EV');
+  assert.equal(gearCaption({ ...shoes, properties: [{ name: 'Armour', value: '120' }, { name: 'Energy Shield', value: '40' }] }), '120 AR · 40 ES');
+  assert.equal(gearCaption({ ...shoes, properties: [] }), '');
 });
 
 test('each skill once, most damage first, and the chosen one kept', () => {

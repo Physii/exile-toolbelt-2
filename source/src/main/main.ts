@@ -26,6 +26,7 @@ import { createLeveling } from './leveling.ts';
 import { createCharacter } from './character.ts';
 import type { AreaData } from '../shared/client-log.ts';
 import { addChecked, type Checked } from '../shared/session.ts';
+import { canCompare, type Compared } from '../shared/compare.ts';
 import { ALERT_STEPS, alertTitle, emptyAlerts, priceAlerts, watchKey, type AlertState } from '../shared/alerts.ts';
 import { loadSettings, saveSettings } from './store.ts';
 import { createTools } from './tools.ts';
@@ -53,6 +54,8 @@ let checkId = 0;
 /** Items price-checked since Toolbelt started. */
 let checked: Checked[] = [];
 let lastChecked = '';
+/** The last item compared with the character's gear. */
+let compared: Compared | undefined;
 
 // ---- Watchlist price alerts ----
 
@@ -362,20 +365,41 @@ async function priceCheck() {
   }
   // Show the filters straight away. The first lookup of a price list can take a moment.
   const search = searchFor(text);
-  const start: CheckResult = { id, search, loading: true, item: parseItem(text), exact: [], other: [] };
-  openPopup(start, anchor);
+  const item = parseItem(text);
+  // Gear is compared with what the character wears, when Path of Building has the character.
+  const comparing = canCompare(item) && !!character.state().sheet;
+  let shown: CheckResult = { id, search, loading: true, item, exact: [], other: [], comparing };
+  openPopup(shown, anchor);
+  if (comparing) {
+    void compareItem(text).then((compare) => {
+      if (id !== checkId) return;
+      shown = { ...shown, comparing: false, compare };
+      openPopup(shown, anchor);
+    });
+  }
   void checkItem(text, settings.league, search?.uniques?.map(([name]) => name)).then((result) => {
     if (id !== checkId) return;
     // Live listings show the price, so a missing average doesn't need explaining.
     const hasPrice = result.exact.length > 0 || result.other.length > 0;
     const message = search && result.league && !hasPrice ? undefined : result.message;
-    openPopup({ ...result, id, search, message }, anchor);
+    shown = { ...result, id, search, message, comparing: shown.comparing, compare: shown.compare };
+    openPopup(shown, anchor);
     const next = addChecked(checked, result, Date.now());
     if (next !== checked) {
       checked = next;
       for (const win of [panel, strip]) if (!win.isDestroyed()) win.webContents.send('checked', checked);
     }
   });
+}
+
+/** Compares an item with the character's gear, and shows it on the Character tab too. */
+async function compareItem(text: string): Promise<Compared> {
+  const result = { ...await character.compare(text), at: Date.now() };
+  if (!result.error) {
+    compared = result;
+    if (!panel.isDestroyed()) panel.webContents.send('compared', compared);
+  }
+  return result;
 }
 
 async function wikiLookup() {
@@ -619,6 +643,13 @@ function registerIpc() {
   handle('get-character', () => character.state());
   handle('refresh-character', () => character.refresh());
   handle('open-pob', () => character.openPob());
+  handle('compare-item', (_e, text: string) => {
+    text = String(text);
+    if (!parseItem(text)) throw new Error("That isn't an item. In game, hover it and press Ctrl+C, then paste here.");
+    if (!canCompare(parseItem(text))) throw new Error('Only gear you can wear can be compared, and it has to be identified.');
+    return compareItem(text);
+  });
+  handle('get-compared', () => compared);
   handle('get-price-alerts', () => alerts.recent);
   handle('clear-checked', () => {
     checked = [];
@@ -642,7 +673,10 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', () => showPanel());
   app.on('before-quit', () => { quitting = true; });
-  app.on('will-quit', () => globalShortcut.unregisterAll());
+  app.on('will-quit', () => {
+    globalShortcut.unregisterAll();
+    character?.stop();
+  });
   app.on('window-all-closed', () => { /* stays in the tray */ });
 
   void app.whenReady().then(() => {
@@ -664,6 +698,7 @@ if (!app.requestSingleInstanceLock()) {
     character = createCharacter({
       dataDir: app.getPath('userData'), chosenDir: () => settings.pobPath,
       responseFile: !app.isPackaged && process.env.TOOLBELT_CHARACTER_FILE ? process.env.TOOLBELT_CHARACTER_FILE : undefined,
+      mainSkills: () => settings.mainSkills,
       send: (state) => { if (!panel.isDestroyed()) panel.webContents.send('character', state); },
     });
     setUpBar();

@@ -3,6 +3,7 @@ import { convert, priceNote, ratio } from '../shared/exchange.ts';
 import { byValue, type Checked } from '../shared/session.ts';
 import { ALERT_STEPS, alertTitle, type PriceAlert } from '../shared/alerts.ts';
 import { setupCharacter } from './character.ts';
+import { compareSummary } from './compare.ts';
 import { searchQuery, searchUrl } from '../shared/search.ts';
 import { customId, isWebUrl, TOOLS } from '../shared/tools.ts';
 import type {
@@ -60,6 +61,8 @@ function checkCard(r: CheckResult, onClose?: () => void, pick?: UniquePick): HTM
     if (best.lowConfidence) card.append(el('p', { class: 'note' }, 'Few of these are for sale, so check the price on the trade site.'));
     card.append(sellLine(best, item, r.divineInChaos));
   }
+  const compare = compareSummary(r.compare, r.comparing);
+  if (compare) card.append(compare);
   // An unidentified unique lists every unique on its base with its art, so it can be matched to the item by eye.
   // Ones poe.ninja has no price for come last, from the game's own list.
   const priced = [...(r.exact.length > 1 ? r.exact : []), ...r.other];

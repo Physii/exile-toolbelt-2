@@ -2,6 +2,7 @@ import type { AreaData, Leveling } from './client-log.ts';
 import type { PriceAlert } from './alerts.ts';
 import type { Checked } from './session.ts';
 import type { CharacterState } from './character.ts';
+import type { Comparison, Compared } from './compare.ts';
 import type { RegexData } from './regex.ts';
 
 export interface Category { type: string; label: string; group: string; source: 'exchange' | 'stash' }
@@ -81,6 +82,9 @@ export interface CheckResult {
   tradeUrl?: string;
   wikiUrl?: string;
   message?: string;
+  /** Path of Building is comparing it with the character's gear. */
+  comparing?: boolean;
+  compare?: Comparison;
 }
 
 export interface Hotkeys { panel: string; check: string; wiki: string; bar: string }
@@ -216,6 +220,11 @@ export interface Api {
   refreshCharacter(): Promise<void>;
   openPob(): Promise<void>;
   onCharacter(cb: (state: CharacterState) => void): void;
+  /** Compares an item, as the game copies it, with the character's gear. */
+  compareItem(text: string): Promise<Compared>;
+  /** The last item compared, from a price check or pasted on the Character tab. */
+  getCompared(): Promise<Compared | undefined>;
+  onCompared(cb: (c: Compared) => void): void;
   clearChecked(): Promise<void>;
   onChecked(cb: (list: Checked[]) => void): void;
   /** Watchlist price alerts, newest first. */

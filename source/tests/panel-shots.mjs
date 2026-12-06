@@ -9,6 +9,11 @@ import path from 'node:path';
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'toolbelt-shots-')));
 app.disableHardwareAcceleration();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { judge } = await import(`file://${path.resolve('dist/test-compare.mjs').replaceAll('\\', '/')}`);
+// Path of Building's answers for a ring and a bow against the test character.
+const [ringAnswer, , bowAnswer] = JSON.parse(fs.readFileSync('tests/fixtures/pob-compare.json', 'utf8'));
+const ringCompared = { ...judge(ringAnswer, 'Twister'), at: Date.now() - 60_000 };
+const bowCompared = { ...judge(bowAnswer, 'Twister'), at: Date.now() };
 
 async function main() {
   const regexData = fs.readFileSync('dist/regex-data.json', 'utf8');
@@ -74,8 +79,9 @@ async function main() {
       ], onChecked: () => {}, clearChecked: async () => {},
       getPriceAlerts: async () => [{ name: 'Mirror Shard', from: 5600, to: 6349, at: ago(4), divine: 122 }], onPriceAlerts: () => {}, saveSettings: async (patch) => { Object.assign(settings, patch); return { settings, failedHotkeys: [] }; },
       getCharacter: async () => character, onCharacter: (f) => { on.character = f; }, refreshCharacter: nothing, openPob: nothing,
+      compareItem: async () => (${JSON.stringify(bowCompared)}), getCompared: async () => undefined, onCompared: (f) => { on.compared = f; },
     });
-    contextBridge.exposeInMainWorld('fake', { online: () => { online = true; }, tools: (s) => on.tools(s),
+    contextBridge.exposeInMainWorld('fake', { online: () => { online = true; }, tools: (s) => on.tools(s), compared: (c) => on.compared(c),
       noCharacter: () => { character = { working: false, problem: "Couldn't find Path of Building (PoE2). Install it from pathofbuilding.community, or choose its folder below." }; on.character(character); } });`);
   const win = new BrowserWindow({
     show: false, width: 1120, height: 740, frame: false, useContentSize: true,
@@ -97,6 +103,43 @@ async function main() {
   };
   await shot('character');
   assert.equal(await run(`document.documentElement.scrollWidth <= innerWidth`), true);
+  const slots = () => run(`[...document.querySelectorAll('#char-doll .slot')].map((s) => s.dataset.slot + ':' + (s.querySelector('.slot-caption')?.textContent ?? ''))`);
+  assert.deepEqual(await slots(), ['Weapon:36 DPS', 'Helm:587 EV · 188 ES', 'Amulet:', 'Offhand:', 'Ring:', 'BodyArmour:962 EV · 297 ES', 'Ring2:',
+    'Gloves:109 EV · 33 ES', 'Belt:', 'Boots:234 EV · 72 ES']);
+  assert.equal(await run(`document.querySelectorAll('#char-flasks .slot').length`), 5);
+  console.log('ok: the equipment is laid out like the game, with DPS above weapons and defences above armour');
+
+  // Hovering an item shows its tooltip.
+  await run(`document.querySelector('[data-slot=BodyArmour]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
+  const tip = await run(`document.getElementById('item-tip').innerText`);
+  for (const words of ['Blood Keep', 'Rambler Jacket', 'Evasion Rating: 962', 'Requires Level 70, 46 Dex, 46 Int', 'Bonded: +40 to maximum Life', '+11% to Chaos Resistance']) {
+    assert.ok(tip.includes(words), words);
+  }
+  await shot('character-tip');
+  await run(`document.getElementById('char-doll').dispatchEvent(new MouseEvent('mouseleave'))`);
+  assert.equal(await run(`document.getElementById('item-tip').hidden`), true);
+
+  // The second weapon set.
+  await run(`document.querySelector('#char-sets [data-set="2"]').click()`);
+  assert.deepEqual((await slots()).filter((s) => /^(Weapon|Offhand)/.test(s)), ['Weapon2:446 DPS', 'Offhand2:143 Spirit']);
+  console.log("ok: hovering shows the item like the game's tooltip, and the second weapon set has its own slots");
+
+  // A compared item lights up the slots it fits.
+  await run(`fake.compared(${JSON.stringify(ringCompared)})`);
+  await sleep(100);
+  assert.equal(await run(`document.querySelector('#char-doll .best')?.dataset.slot`), 'Ring2');
+  assert.equal(await run(`document.querySelector('[data-slot=Ring]').className`), 'slot r-rare v-mixed');
+  const box = await run(`document.getElementById('char-compare').innerText`);
+  for (const words of ['Test Loop', 'Trade-off against your right ring', 'Replacing Brimstone Grip', '−38% Twister damage', '+17% effective health']) {
+    assert.ok(box.includes(words), words);
+  }
+  await shot('character-compare');
+  // Pasting a weapon compares it, and shows the weapon set it was compared with.
+  await run(`(() => { const e = new Event('paste', { bubbles: true }); e.clipboardData = { getData: () => 'Item Class: Bows\\nRarity: Rare\\nOblivion Strike\\nRider Bow' }; document.body.dispatchEvent(e); })()`);
+  await sleep(200);
+  assert.equal(await run(`document.querySelector('#char-doll .best')?.dataset.slot`), 'Weapon');
+  assert.match(await run(`document.getElementById('char-compare').innerText`), /Worse than your weapon[\s\S]*−100% Twister damage/);
+  console.log('ok: a compared item lights up its slots and says what changes, from a price check or pasted');
   await run(`document.querySelector('#character .scroll').scrollTop = 99999`);
   await shot('character-end');
   await run(`fake.noCharacter()`);
