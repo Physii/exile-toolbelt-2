@@ -115,21 +115,30 @@ function addPool(id, options, noise, rules, extra = {}) {
   console.log(`${id}: ${out.length} options${dropped.length ? `, left out ${dropped.length}: ${dropped.slice(0, 12).join(' / ')}` : ''}`);
 }
 
-/** Makes one option for each line of text, because that's what PoE searches. `groups` is [section, modifiers]. */
+/**
+ * Makes one option for each line of text, because that's what PoE searches. `groups` is [section, modifiers].
+ * `extra.kinds` are the types of item in the pool, such as a tablet's kind, each with the tag sets of its bases. Each
+ * option lists the types it can be on, so choosing one leaves out modifiers that can't be there. A type has a search
+ * term (`match`), or a line of its own text (`line`) to find one in, or neither, when nothing on the item shows the
+ * type for certain.
+ */
 function modPool(id, groups, noise, extra) {
   const options = new Map();
   const names = new Set();
+  const kinds = extra?.kinds ?? [];
   for (const [section, list] of groups) {
     for (const mod of list) {
       if (mod.name) names.add(mod.name);
       const lines = linesOf(mod);
+      const onKinds = kinds.filter((k) => k.tags.some((tags) => canSpawn(mod, tags))).map((k) => k.id);
       for (const text of lines) {
         const { key, label, range } = readLine(text);
         if (extra?.skip?.test(key)) {
           noise.push(key);
           continue;
         }
-        if (!options.has(key)) options.set(key, { label, section: section(mod), ranges: new Map() });
+        if (!options.has(key)) options.set(key, { label, section: section(mod), ranges: new Map(), kinds: new Set() });
+        for (const kind of onKinds) options.get(key).kinds.add(kind);
         if (range && range.every(Number.isInteger)) {
           // Tiers come from the modifier with this line alone and the most tiers, not from hybrids.
           const family = `${lines.length === 1 && isAffix(mod) ? 'a' : 'b'}${mod.generation_type}${mod.type}`;
@@ -145,10 +154,52 @@ function modPool(id, groups, noise, extra) {
     const tiers = [...new Map((families[0]?.[1] ?? []).map((r) => [r.join(), r])).values()].sort((a, b) => b[1] - a[1] || b[0] - a[0]);
     delete option.ranges;
     if (tiers.length) option.tiers = tiers;
+    // Leave it out when it can be on every type, or when the tags can't say (it then shows for every type).
+    if (option.kinds.size && option.kinds.size < kinds.length) option.kinds = [...option.kinds];
+    else delete option.kinds;
   }
-  const { skip: _skip, ...rest } = extra ?? {};
-  addPool(id, options, [...noise, ...names], KNOWN, rest);
+  const { skip: _skip, kinds: _kinds, ...rest } = extra ?? {};
+  const allNoise = [...noise, ...names];
+  if (kinds.length) rest.kinds = kinds.map((k) => ({ id: k.id, label: k.label, ...(k.group && { group: k.group }), ...kindMatch(k, kinds, allNoise, options) }));
+  addPool(id, options, allNoise, KNOWN, rest);
+  if (!kinds.length) return;
+  const counts = kinds.map((k) => [...options.values()].filter((o) => !o.kinds || o.kinds.includes(k.id)).length);
+  console.log(`  ${kinds.length} types, ${Math.min(...counts)} to ${Math.max(...counts)} options each, ${rest.kinds.filter((k) => !k.match).length} without a search term`);
 }
+
+/** A type's search term: the one it was given, or the shortest piece of its own line that nothing else has. */
+function kindMatch(kind, kinds, noise, options) {
+  if (kind.match) return { match: kind.match };
+  if (!kind.line) return {};
+  const list = [...kinds.filter((k) => k !== kind && k.line).map((k) => k.line), ...noise, ...[...options.keys()]];
+  const others = list.map(asLine).join('\n');
+  const line = asLine(kind.line);
+  // A plain piece, or failing that a pattern that runs across the number, or one from just before it (`near`).
+  const fits = (p, text) => new RegExp(p, 'm').test(text);
+  const parts = line.split('#');
+  const near = kind.near && parts.length === 2 ? [`${kind.near}\\S+${parts[1]}`] : [];
+  const piece = pieces(line, KNOWN).find((p) => !others.includes(p))
+    ?? [...patterns(line), ...near].find((p) => fits(p, kind.line.toLowerCase()) && !fits(p, list.join('\n').toLowerCase()));
+  if (!piece) console.warn(`  ${kind.label}: no search term`);
+  return piece ? { match: `"${piece}"` } : {};
+}
+
+/** A type for each item class, found by the "Item Class:" line. */
+const classKinds = (classes) => classes.map((c) => ({
+  id: c, label: itemClasses[c]?.name ?? c, match: `"class: ${(itemClasses[c]?.name ?? c).toLowerCase()}"`,
+  tags: bases.filter((b) => b.item_class === c).map((b) => new Set(b.tags)),
+}));
+/** Armour types, by the defence tag on their bases. Nothing on the item text shows it for certain, so no search term. */
+const DEFENCES = [['str_armour', 'Armour'], ['dex_armour', 'Evasion'], ['int_armour', 'Energy Shield'], ['str_dex_armour', 'Armour and Evasion'],
+  ['str_int_armour', 'Armour and Energy Shield'], ['dex_int_armour', 'Evasion and Energy Shield'], ['str_dex_int_armour', 'Armour, Evasion and Energy Shield']];
+const defenceKinds = (classes) => DEFENCES.map(([tag, label]) => ({
+  id: tag, label, tags: bases.filter((b) => classes.includes(b.item_class) && b.tags.includes(tag)).map((b) => new Set(b.tags)),
+})).filter((k) => k.tags.length);
+/** A type for each base. `match` says whether its name can find it: "Ruby" is also part of "Time-Lost Ruby". */
+const baseKinds = (names, { label = (n) => n, match = true } = {}) => names.map((name) => ({
+  id: name, label: label(name), ...(match && { match: `"${name.toLowerCase()}"` }),
+  tags: bases.filter((b) => b.name === name).map((b) => new Set(b.tags)),
+}));
 
 const affixSection = (m) => (m.generation_type === 'prefix' ? 'Prefixes' : 'Suffixes');
 
@@ -175,7 +226,7 @@ modPool('tablets', [[tabletSection, tabletMods]], [
   ...LABELS, 'Tablet', '# uses remaining', '# use remaining', 'Can be used in a personal Map Device to add modifiers to a Map.',
   ...bases.filter((b) => b.item_class === 'TowerAugmentation').map((b) => b.name),
   ...mods.filter((m) => m.domain === 'tablet' && m.generation_type === 'unique').flatMap((m) => linesOf(m).map((l) => readLine(l).key)),
-], { share: true });
+], { share: true, kinds: baseKinds(bases.filter((b) => b.item_class === 'TowerAugmentation').map((b) => b.name)) });
 
 // Gear
 const SLOTS = {
@@ -207,7 +258,10 @@ for (const [id, classes] of Object.entries(SLOTS)) {
   const noise = [
     ...LABELS, ...GEAR, ...bases.filter((b) => classes.includes(b.item_class)).map((b) => b.name), ...otherGear,
   ].filter((l) => l && !keys.has(l));
-  modPool(id, groups, noise);
+  // Armour by its defences, and weapon slots that hold more than one class by class.
+  const armour = ['boots', 'gloves', 'helmets', 'body', 'shields', 'bucklers'].includes(id);
+  const kinds = armour ? defenceKinds(classes) : classes.length > 1 ? classKinds(classes) : [];
+  modPool(id, groups, noise, kinds.length > 1 ? { kinds } : undefined);
 }
 const anyKeys = new Set(allGear.flatMap((m) => linesOf(m).map((l) => readLine(l).key)));
 modPool('gear', [[affixSection, [...new Set(allGear)]]], [
@@ -216,20 +270,22 @@ modPool('gear', [[affixSection, [...new Set(allGear)]]], [
 ]);
 
 // Everything else with modifiers
-const domainPool = (id, domain, classes, more = []) => {
+const domainPool = (id, domain, classes, more = [], extra = undefined) => {
   const tagSets = classTags(classes);
   const list = mods.filter((m) => m.domain === domain && isAffix(m) && tagSets.some((tags) => canSpawn(m, tags)));
-  modPool(id, [[affixSection, list]], [...LABELS, ...more, ...bases.filter((b) => classes.includes(b.item_class)).map((b) => b.name)]);
+  modPool(id, [[affixSection, list]], [...LABELS, ...more, ...bases.filter((b) => classes.includes(b.item_class)).map((b) => b.name)], extra);
 };
 domainPool('flasks', 'flask', ['LifeFlask', 'ManaFlask'], [
   'Recovers # Life over # Seconds', 'Recovers # Mana over # Seconds', 'Consumes # of # Charges on use', 'Currently has # Charges',
   'Right click to drink. Can only hold charges while in belt. Refill at Wells or by killing monsters.',
-]);
+], { kinds: classKinds(['LifeFlask', 'ManaFlask']) });
 domainPool('charms', 'flask', ['UtilityFlask'], [
   'Lasts # Seconds', 'Consumes # of # Charges on use', 'Currently has # Charges',
   'Used automatically when condition is met. Can only hold charges while in belt. Refill at Wells or by killing monsters.',
 ]);
-domainPool('jewels', 'misc', ['Jewel'], ['Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.']);
+domainPool('jewels', 'misc', ['Jewel'], ['Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.'], {
+  kinds: baseKinds(bases.filter((b) => b.item_class === 'Jewel' && b.name !== 'Timeless Jewel').map((b) => b.name), { match: false }),
+});
 
 // ---- Pools of names ----
 

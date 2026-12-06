@@ -42,6 +42,20 @@ export async function copyFrom(button: HTMLButtonElement, text: string) {
   setTimeout(() => { button.textContent = label; button.disabled = false; }, 1000);
 }
 
+/** Pastes a search into the game's open search box, and says what went wrong in the given status line. */
+export async function pasteFrom(button: HTMLButtonElement, text: string, status: string) {
+  const label = button.textContent;
+  button.disabled = true;
+  try {
+    await api.pasteSearch(text);
+    note(status, '');
+    button.textContent = 'Pasted';
+  } catch (err) {
+    note(status, errorText(err), true);
+  }
+  setTimeout(() => { button.textContent = label; button.disabled = false; }, 1000);
+}
+
 const ICONS = {
   close: 'M4 4l8 8M12 4l-8 8',
   back: 'M10 3.5L5.5 8l4.5 4.5',
@@ -50,6 +64,7 @@ const ICONS = {
   down: 'M3.5 6L8 10.5 12.5 6',
   reload: 'M13 8a5 5 0 1 1-1.6-3.7L13 5.8M13 2.5v3.3H9.7',
   star: 'M8 2l1.8 3.8 4.2.5-3.1 2.9.8 4.1L8 11.3l-3.7 2 .8-4.1L2 6.3l4.2-.5z',
+  grip: 'M6 3.5v0M10 3.5v0M6 8v0M10 8v0M6 12.5v0M10 12.5v0',
 };
 
 export function icon(name: keyof typeof ICONS): SVGElement {

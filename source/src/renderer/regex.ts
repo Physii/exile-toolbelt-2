@@ -1,11 +1,15 @@
 // The Regex tab: a search builder for each kind of item, with saved searches in folders.
 import { nameOf, parentOf } from '../shared/note-paths.ts';
 import {
-  buildRegex, FOLDERS, labelOf, MAX_SEARCH, newState, readState, saveState, TARGETS, wouldMatch,
+  buildRegex, canBeOn, FOLDERS, labelOf, MAX_SEARCH, newState, readState, saveState, TARGETS, wouldMatch,
   type RegexData, type RegexFilter, type RegexOption, type RegexPool, type RegexState,
 } from '../shared/regex.ts';
-import { $, api, copyFrom, el, errorText, priceText } from './dom.ts';
+import { canPaste, MAX_GROUPS, MAX_SEARCHES } from '../shared/quick-bar.ts';
+import type { QuickGroup, Settings } from '../shared/types.ts';
+import { $, api, copyFrom, el, errorText, note, pasteFrom, priceText } from './dom.ts';
 import { setupLibrary, type Library } from './library.ts';
+
+const PASTE_TITLE = 'Types this into the search box of your open stash or vendor in game';
 
 /** Returns a function that picks up changes made outside Toolbelt. */
 export function setupRegex(): () => void {
@@ -29,6 +33,41 @@ export function setupRegex(): () => void {
   let data: RegexData | undefined;
   let loading: Promise<RegexData> | undefined;
   let library: Library;
+  let settings: Settings | undefined;
+  void api.getSettings().then((s) => { settings = s.settings; renderResult(); });
+  api.onSettings((s) => { settings = s.settings; });
+
+  /** A list to add the search to one of the quick bar's groups, or a new one. */
+  function addToBar(text: string): HTMLSelectElement {
+    const groups = settings?.quickBar ?? [];
+    const pick = el('select', { class: 'add-bar', attrs: { 'aria-label': 'Add to the quick bar' } });
+    pick.append(new Option('Add to quick bar', ''),
+      ...groups.map((g, i) => new Option(`In ${g.name || 'Untitled'}`, String(i))),
+      ...(groups.length < MAX_GROUPS ? [new Option('In a new group', 'new')] : []));
+    pick.disabled = !settings || !canPaste(text);
+    pick.addEventListener('change', async () => {
+      const name = $<HTMLInputElement>('regex-name').value.trim().slice(0, 40) || 'My search';
+      const next: QuickGroup[] = structuredClone(groups);
+      const group = pick.value === 'new'
+        ? next[next.push({ name: (library.currentFolder().split('/').pop() || 'My searches').slice(0, 40), searches: [] }) - 1]
+        : next[Number(pick.value)];
+      pick.value = '';
+      if (!group) return;
+      if (group.searches.length >= MAX_SEARCHES) {
+        note('regex-status', `${group.name || 'That group'} is full. A group can have up to ${MAX_SEARCHES} searches.`, true);
+        return;
+      }
+      group.searches.push({ name, text });
+      try {
+        settings = (await api.saveSettings({ quickBar: next })).settings;
+        note('regex-status', `Added to ${group.name || 'Untitled'} on the quick bar. Press ${settings.hotkeys.bar || 'its hotkey'} in PoE to show it.`);
+        renderResult();
+      } catch (err) {
+        note('regex-status', errorText(err), true);
+      }
+    });
+    return pick;
+  }
 
   const loadData = async () => {
     loading ??= api.regexData().catch((err) => {
@@ -43,6 +82,30 @@ export function setupRegex(): () => void {
     const id = targetOf()?.pool;
     return id ? data?.pools[id] : undefined;
   };
+  const kindOf = () => poolOf()?.kinds?.find((k) => k.id === state?.filters.kind);
+
+  /** The type of item, such as a cluster jewel's enchantment. Choosing one lists only what can be on it. */
+  function renderKind() {
+    const box = $('regex-filters');
+    box.querySelector('.kind-field')?.remove();
+    const kinds = poolOf()?.kinds;
+    if (!kinds?.length || !state) return;
+    const select = el('select', { attrs: { 'aria-label': 'Type' } });
+    select.append(new Option('Any', ''));
+    for (const group of [...new Set(kinds.map((k) => k.group ?? ''))]) {
+      const list = kinds.filter((k) => (k.group ?? '') === group).map((k) => new Option(k.label, k.id));
+      if (!group) select.append(...list);
+      else select.append(Object.assign(el('optgroup', {}, ...list), { label: group }));
+    }
+    select.value = state.filters.kind ?? '';
+    select.addEventListener('change', () => {
+      if (select.value) state!.filters.kind = select.value;
+      else delete state!.filters.kind;
+      renderOptions();
+      changed();
+    });
+    box.prepend(el('label', { class: 'kind-field' }, el('span', {}, 'Type'), select));
+  }
 
   // ---- The finished search ----
 
@@ -55,12 +118,13 @@ export function setupRegex(): () => void {
     const tooLong = searches.some((s) => s.length > MAX_SEARCH);
     results.replaceChildren(
       ...searches.map((text, i) => {
-        const button: HTMLButtonElement = el('button', { class: 'primary', onclick: () => void copyFrom(button, text) }, 'Copy');
-        button.disabled = text.length > MAX_SEARCH;
+        const paste: HTMLButtonElement = el('button', { class: 'primary', title: PASTE_TITLE, onclick: () => void pasteFrom(paste, text, 'regex-status') }, 'Paste in game');
+        const copy: HTMLButtonElement = el('button', { onclick: () => void copyFrom(copy, text) }, 'Copy');
+        paste.disabled = copy.disabled = text.length > MAX_SEARCH;
         return el('div', { class: 'regex-result' },
           el('div', {}, el('code', {}, text),
-            el('span', { class: button.disabled ? 'note error' : 'note' },
-              `${searches.length > 1 ? `Search ${i + 1} of ${searches.length}. ` : ''}${text.length} of ${MAX_SEARCH} characters`)), button);
+            el('span', { class: paste.disabled ? 'note error' : 'note' },
+              `${searches.length > 1 ? `Search ${i + 1} of ${searches.length}. ` : ''}${text.length} of ${MAX_SEARCH} characters`)), paste, copy, addToBar(text));
       }),
       ...(!searches.length && !isWaiting ? [el('p', { class: 'note' }, state.target === 'custom'
         ? 'Type your search below.' : 'Pick something below, and the search appears here.')] : []),
@@ -151,7 +215,8 @@ export function setupRegex(): () => void {
       return;
     }
     const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
-    const shown = pool.options.filter((o) => (show.value === 'all' || state!.picks[o.key])
+    const kind = kindOf();
+    const shown = pool.options.filter((o) => (show.value === 'all' || state!.picks[o.key]) && canBeOn(o, kind)
       && words.every((w) => `${labelOf(o)} ${o.section ?? ''}`.toLowerCase().includes(w)));
     const sections = [...new Set(shown.map((o) => o.section ?? ''))];
     const value = (o: RegexOption) => prices.get(labelOf(o)) ?? -1;
@@ -225,12 +290,14 @@ export function setupRegex(): () => void {
     extra.value = state.extra;
     extra.placeholder = target.id === 'custom' ? 'Type or paste a search' : 'Optional';
     $('regex-filters').replaceChildren(...target.filters.map(filterField));
+    renderKind();
     $('regex-need-row').hidden = !!target.prices || target.id === 'gems';
     renderOptions();
     renderResult();
     if (target.pool && !data) {
       loadData().then(() => {
         if (current !== opened) return;
+        renderKind();
         renderOptions();
         renderResult();
       }, (err) => {
@@ -260,15 +327,16 @@ export function setupRegex(): () => void {
       const result = saved && data ? buildRegex(saved, data) : undefined;
       const text = result?.searches[0] ?? '';
       const canCopy = result?.searches.length === 1 && text.length <= MAX_SEARCH && !result.problems.length;
-      const button: HTMLButtonElement = canCopy ? el('button', { onclick: () => void copyFrom(button, text) }, 'Copy')
-        : el('button', { onclick: () => void library.select(path) }, 'Open');
+      const paste: HTMLButtonElement = el('button', { class: 'primary', title: PASTE_TITLE, onclick: () => void pasteFrom(paste, text, 'regex-status') }, 'Paste in game');
+      const copy: HTMLButtonElement = el('button', { onclick: () => void copyFrom(copy, text) }, 'Copy');
+      const buttons = canCopy ? [paste, copy] : [el('button', { onclick: () => void library.select(path) }, 'Open')];
       const folder = parentOf(path);
       return el('li', {},
         el('div', {}, el('button', { class: 'plain', onclick: () => void library.select(path) }, nameOf(path, false)),
           folder && el('span', { class: 'note' }, folder.replaceAll('/', ' / ')),
           el('small', {}, !saved ? 'Can\'t be read' : result && !text ? 'Nothing picked yet'
             : (result?.searches.length ?? 0) > 1 ? `${result!.searches.length} searches` : text)),
-        button);
+        ...buttons);
     }));
   }
 

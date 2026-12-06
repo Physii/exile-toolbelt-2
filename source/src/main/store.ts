@@ -8,7 +8,7 @@ const DEFAULTS: Settings = {
   version: 7,
   league: '', // empty = current challenge league
   opacity: 1,
-  hotkeys: { panel: 'Alt+W', check: 'Ctrl+D', wiki: 'F6' },
+  hotkeys: { panel: 'Alt+W', check: 'Ctrl+D', wiki: 'F6', bar: 'Alt+R' },
   notes: '',
   regexes: [],
   links: [],
@@ -20,6 +20,7 @@ const DEFAULTS: Settings = {
   showStrip: false,
   pobPath: '',
   mainSkills: {},
+  barShown: false,
 };
 
 const file = () => path.join(app.getPath('userData'), 'settings.json');

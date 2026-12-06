@@ -34,7 +34,7 @@ const SetCursorPos = user32.func('bool __stdcall SetCursorPos(int x, int y)');
 const RegisterHotKey = user32.func('bool __stdcall RegisterHotKey(intptr_t hwnd, int id, uint32_t mods, uint32_t vk)');
 const UnregisterHotKey = user32.func('bool __stdcall UnregisterHotKey(intptr_t hwnd, int id)');
 
-const [F6, CTRL, ALT, D] = [0x75, 0x11, 0x12, 0x44];
+const [F6, CTRL, ALT, D, R] = [0x75, 0x11, 0x12, 0x44, 0x52];
 let game = 0;
 const focused = () => Number(GetForegroundWindow()) === game;
 const down = (vk) => {
@@ -108,7 +108,7 @@ try {
   await until(() => panel.run('window.toolbelt.prices("Currency").then((p) => p.rows.length > 10, () => false)'), 'prices', 20000);
   const { settings, failedHotkeys } = await panel.run('window.toolbelt.getSettings()');
   assert.deepEqual(failedHotkeys, []);
-  assert.deepEqual(settings.hotkeys, { panel: 'Alt+E', check: 'Ctrl+D', wiki: 'F6' });
+  assert.deepEqual(settings.hotkeys, { panel: 'Alt+E', check: 'Ctrl+D', wiki: 'F6', bar: 'Alt+R' });
   assert.equal(fs.readFileSync(path.join(profile, 'Notes', 'My notes.md'), 'utf8'), 'keep me');
   console.log('ok: old settings are kept and the hotkeys move to Ctrl+D and F6');
   assert.ok(!isTaken(D) && !isTaken(F6));
@@ -250,12 +250,68 @@ try {
   await press(ALT, E);
   await until(panelShown, 'Alt+E to bring it back');
   console.log('ok: with the setting on, going back to the game hides the panel, and Alt+E brings it back');
+
+  // Paste in game: types a search into the game's search box, then puts the old clipboard back.
+  await panel.run('window.toolbelt.copy("my old clipboard")');
+  await panel.run(`document.querySelector('[data-tab=regex]').click()`);
+  await panel.run(`[...document.querySelectorAll('#regex-targets button')].find((b) => b.textContent === 'Write your own').click()`);
+  await until(() => panel.run(`!document.getElementById('regex-builder').hidden`), 'a new search');
+  await panel.run(`(() => { const t = document.getElementById('regex-extra'); t.value = '"tier 16"'; t.dispatchEvent(new Event('input')); })()`);
+  await until(() => panel.run(`!!document.querySelector('#regex-results button.primary')`), 'the Paste in game button');
+  assert.equal(await panel.run(`document.querySelector('#regex-results button.primary').textContent`), 'Paste in game');
+  await panel.run(`document.querySelector('#regex-results button.primary').click()`);
+  const searchLog = () => (fs.existsSync(file('search.log')) ? fs.readFileSync(file('search.log'), 'utf8').trim().split(/\r?\n/) : []);
+  await until(() => searchLog().length >= 3, 'the search to be typed');
+  assert.deepEqual(searchLog(), ['find', 'paste "tier 16"', 'enter']);
+  assert.ok(focused(), 'The game should have focus after pasting');
+  assert.ok(!await panelShown(), 'The panel should hide to paste');
+  await sleep(800);
+  const restored = execFileSync('powershell', ['-NoProfile', '-Command', 'Get-Clipboard'], { encoding: 'utf8' }).trim();
+  assert.equal(restored, 'my old clipboard');
+  console.log('ok: Paste in game hides the panel and types Ctrl+F, the search, Enter into the game, then puts the clipboard back');
+
+  // The quick bar: Alt+R in game shows it, and a click on a search types it in. It starts with the example searches.
+
+  const bar = await connect('#bar');
+  const barShown = async () => (await bar.run('document.visibilityState')) === 'visible';
+  assert.ok(!await barShown(), 'The quick bar starts hidden');
+  fs.rmSync(file('search.log'), { force: true });
+  await focusGame();
+  await press(ALT, R);
+  await until(barShown, 'Alt+R to show the quick bar');
+  assert.ok(focused(), 'The game keeps focus when the bar shows');
+  await bar.shot('bar-over-game');
+  const groups = await bar.run(`[...document.querySelectorAll('.bar-row button.group')].map((b) => b.textContent)`);
+  assert.deepEqual(groups, ['Waystones', 'Vendors']);
+  await bar.run(`document.querySelector('.bar-row button.group').click()`);
+  await until(() => bar.run(`!!document.querySelector('.bar-menu button')`), 'the Waystones searches');
+  const barText = await bar.run(`document.querySelector('.bar-menu button').title`);
+  await bar.run(`document.querySelector('.bar-menu button').click()`);
+  await until(() => searchLog().length >= 3, 'the bar\'s search to be typed');
+  assert.deepEqual(searchLog(), ['find', `paste ${barText}`, 'enter']);
+  assert.ok(focused(), 'The game should have focus after the bar pastes');
+  assert.ok(await barShown(), 'The bar stays up after pasting');
+  assert.ok(!await bar.run(`!!document.querySelector('.bar-menu')`), 'The list closes after pasting');
+  await press(ALT, R);
+  await until(async () => !await barShown(), 'Alt+R to hide the quick bar');
+  assert.equal((await panel.run('window.toolbelt.getSettings()')).settings.barShown, false);
+  console.log('ok: Alt+R shows the quick bar over the game without taking focus, a click types its search in, and Alt+R hides it');
+
+  // Without the game, it says so and the panel comes back.
+  await press(ALT, E);
+  await until(panelShown, 'the panel');
+  fs.writeFileSync(file('quit.txt'), '');
+  await new Promise((r) => { fake.on('exit', r); setTimeout(r, 8000); });
+  await panel.run(`document.querySelector('#regex-results button.primary').click()`);
+  await until(async () => /Couldn't reach Path of Exile/.test(await panel.run(`document.getElementById('regex-status').textContent`)), 'the warning');
+  assert.ok(await panelShown());
+  console.log('ok: with no game open, it says so and the panel stays');
   console.log('Hotkey test passed');
 } catch (err) {
   failed = true;
   console.error(err);
 } finally {
-  for (const vk of [F6, CTRL, ALT, D]) up(vk);
+  for (const vk of [F6, CTRL, ALT, D, R]) up(vk);
   fs.writeFileSync(file('quit.txt'), '');
   if (fake && fake.exitCode === null) await new Promise((r) => { fake.on('exit', r); setTimeout(r, 8000); });
   app.kill();

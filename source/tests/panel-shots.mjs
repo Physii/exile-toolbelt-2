@@ -16,7 +16,9 @@ async function main() {
   const preload = path.join(app.getPath('userData'), 'preload.cjs');
   fs.writeFileSync(preload, `
     const { contextBridge } = require('electron');
-    const settings = { league: '', opacity: 1, hotkeys: { panel: 'Alt+Q', check: 'Ctrl+D', wiki: 'F6' }, notes: '', regexes: [],
+    const settings = { league: '', opacity: 1, hotkeys: { panel: 'Alt+Q', check: 'Ctrl+D', wiki: 'F6', bar: 'Alt+R' }, notes: '', regexes: [],
+      quickBar: [{ name: "Check'ms", searches: [{ name: 'Mapping', text: '"rarity: rare" !corrupted' }, { name: 'Breach tablets', text: 'breach' }] },
+        { name: 'Rolling', searches: [{ name: 'Waystone drops', text: '"waystones found.*1[0-9]%"' }, { name: 'Far too long', text: 'x'.repeat(260) }] }, { name: 'Cards', searches: [] }],
       links: [{ name: 'My crafting guide', text: 'https://example.com/' }], watchlist: [{ type: 'Currency', name: 'Mirror Shard' }],
       clientLog: '', showStrip: false, pobPath: '', mainSkills: {} };
     let character = { pobDir: 'C:/PoB', working: false, sheet: ${sheet} };
@@ -29,6 +31,8 @@ async function main() {
         'Area contains two Unique Bosses': {} }, { tier: '16', drops: '80', identified: 'yes' }),
       'Beasts/Worth selling.json': search('beasts', { 'Vivid Vulture': {} }),
       'Vendors/Three or more links.json': search('vendor', {}, { links: '3' }),
+      'Waystones/Breach tablet.json': search('tablets', { '#% increased Quantity of Hiveblood found in Map': {}, '#% increased Quantity of Wombgifts found in Map': {} },
+        { kind: 'Breach Tablet' }),
     };
     let online = false;
     const group = (name, ...labels) => labels.map((label) => ({ type: label, label, group: name, source: 'exchange' }));
@@ -44,6 +48,8 @@ async function main() {
     contextBridge.exposeInMainWorld('toolbelt', {
       getSettings: async () => ({ settings, failedHotkeys: [] }),
       catalog: async () => { if (online) return catalog; throw new Error('Can\\'t reach poe.ninja. Check your internet connection, then try again.'); },
+      saveSettings: async (patch) => { Object.assign(settings, patch); return { settings, failedHotkeys: [] }; },
+      onSettings: () => {}, pasteSearch: nothing, barSize: nothing,
       toolsBounds: nothing, openTool: nothing, closeTool: nothing, lookUp: nothing, toolAction: nothing, hide: nothing,
       getUpdate: async () => ({ status: 'current', version: '0.9.6', checkedAt: Date.now() }), onUpdate: () => {},
       regexData: async () => data,
@@ -68,7 +74,7 @@ async function main() {
     webPreferences: { preload, offscreen: true, contextIsolation: true, sandbox: true },
   });
   const problems = [];
-  win.webContents.on('console-message', (e) => { if (e.level === 'error') problems.push(e.message); });
+  win.webContents.on('console-message', (e) => { if (e.level === 'error') { problems.push(e.message); console.error(e.message); } });
   await win.loadFile(path.resolve('dist/index.html'), { hash: 'panel' });
   await sleep(500);
   const run = (code) => win.webContents.executeJavaScript(code).catch((err) => {
@@ -118,6 +124,12 @@ async function main() {
   await sleep(500);
   await run(`document.getElementById('regex-worth-pick').click()`);
   await shot('regex-beasts');
+  await pick('Waystones', 'regex-tree');
+  await pick('Breach tablet', 'regex-tree');
+  await sleep(500);
+  await shot('regex-tablet');
+  assert.equal(await run(`document.querySelector('.kind-field select').value`), 'Breach Tablet');
+  assert.equal(await run(`document.querySelectorAll('#regex-options .pick').length < 40`), true); // 29 of the 83 can be on one
   assert.equal(await run(`document.documentElement.scrollWidth <= innerWidth && document.getElementById('regex-builder').scrollWidth <= document.getElementById('regex-builder').clientWidth`), true);
   await run(`document.querySelector('[data-tab=notes]').click()`);
   await sleep(200);
@@ -132,6 +144,28 @@ async function main() {
   await shot('notes-search');
   await run(`document.querySelector('[data-tab=settings]').click()`);
   await shot('settings-new');
+
+  // The quick bar, on its own as it is over the game.
+  const barWin = new BrowserWindow({
+    show: false, width: 700, height: 720, frame: false, useContentSize: true,
+    webPreferences: { preload, offscreen: true, contextIsolation: true, sandbox: true },
+  });
+  barWin.webContents.on('console-message', (e) => { if (e.level === 'error') { problems.push(e.message); console.error(e.message); } });
+  await barWin.loadFile(path.resolve('dist/index.html'), { hash: 'bar' });
+  await sleep(500);
+  const barRun = (code) => barWin.webContents.executeJavaScript(code);
+  const barShot = async (name) => {
+    await sleep(300);
+    const r = await barRun(`JSON.parse(JSON.stringify(document.getElementById('bar').getBoundingClientRect()))`);
+    fs.writeFileSync(`tests/shots/${name}.png`, (await barWin.webContents.capturePage({ x: 0, y: 0, width: Math.ceil(r.width), height: Math.ceil(r.height) })).toPNG());
+  };
+  await barShot('bar');
+  await barRun(`[...document.querySelectorAll('.bar-row button')].find((b) => b.innerText === 'Rolling').click()`);
+  await barShot('bar-open');
+  assert.equal(await barRun(`[...document.querySelectorAll('.bar-menu button')].map((b) => b.disabled).join()`), 'false,true');
+  await barRun(`[...document.querySelectorAll('.bar-row button')].find((b) => b.innerText === 'Edit').click()`);
+  await barShot('bar-edit');
+  assert.equal(await barRun(`document.querySelectorAll('.edit-group').length`), 3);
   assert.deepEqual(problems, []);
   console.log('Pictures saved');
 }

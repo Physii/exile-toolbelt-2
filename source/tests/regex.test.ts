@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import {
-  atLeast, between, buildRegex, EXAMPLES, labelOf, MAX_SEARCH, newState, readState, saveState, TARGETS, wouldMatch,
+  atLeast, between, buildRegex, canBeOn, EXAMPLES, labelOf, MAX_SEARCH, newState, readState, saveState, TARGETS, wouldMatch,
   type RegexData, type RegexOption, type RegexState,
 } from '../src/shared/regex.ts';
 
@@ -207,4 +207,41 @@ test('the examples work', () => {
     const { searches, problems } = buildRegex(state, data);
     assert.deepEqual([searches.length, problems], [1, []], file);
   }
+});
+
+test('choosing a tablet\'s type lists only what can roll on it, and makes the search shorter', () => {
+  const pool = data.pools.tablets;
+  const breach = pool.kinds!.find((k) => k.label === 'Breach Tablet')!;
+  assert.equal(breach.match, '"breach tablet"');
+  const sections = new Set(pool.options.filter((o) => canBeOn(o, breach)).map((o) => o.section));
+  assert.ok(sections.has('Breach tablets'));
+  for (const other of ['Expedition tablets', 'Delirium tablets', 'Ritual tablets', 'Overseer tablets', 'Abyss tablets', 'Temple tablets']) {
+    assert.ok(!sections.has(other), other);
+  }
+
+  const picks = Object.fromEntries(pool.options.filter((o) => o.section === 'Breach tablets').map((o) => [o.key, {}]));
+  const within = one('tablets', { picks, filters: { kind: breach.id } });
+  assert.ok(within.endsWith(` ${breach.match}`), within);
+  const wants = within.slice(0, -breach.match!.length - 1);
+  // The terms still only match the picks, among everything that can be on a Breach Tablet.
+  for (const o of pool.options.filter((o) => canBeOn(o, breach) && !picks[o.key])) assert.ok(!wouldMatch(wants, o.key.replace(/#/g, '1')), o.key);
+  for (const key of Object.keys(picks)) assert.ok(wouldMatch(wants, key.replace(/#/g, '1')), key);
+
+  const ritual = pool.options.find((o) => o.section === 'Ritual tablets')!;
+  const off = build('tablets', { picks: { [ritual.key]: {} }, filters: { kind: breach.id } });
+  assert.match(off.problems[0], /can't be on Breach Tablet/);
+});
+
+test('gear, flasks and jewels have types too', () => {
+  const types = (pool: string) => data.pools[pool].kinds!.map((k) => k.label);
+  assert.ok(types('body').includes('Evasion and Energy Shield'));
+  assert.deepEqual(types('shields'), ['Armour', 'Armour and Evasion', 'Armour and Energy Shield']);
+  assert.ok(types('one-handed').includes('Spears') && types('two-handed').includes('Talismans'), types('one-handed').join());
+  assert.equal(data.pools.flasks.kinds!.find((k) => k.id === 'LifeFlask')!.match, '"class: life flasks"');
+  assert.ok(types('jewels').includes('Time-Lost Ruby'));
+  // Armour types can't be told from the item's text, and "ruby" is also in "Time-Lost Ruby", so these only shorten the list.
+  for (const pool of ['body', 'jewels']) assert.ok(data.pools[pool].kinds!.every((k) => !k.match), pool);
+  const kind = (id: string) => data.pools.body.kinds!.find((k) => k.id === id)!;
+  const es = data.pools.body.options.find((o) => o.key === '#% increased Energy Shield')!;
+  assert.deepEqual([canBeOn(es, kind('dex_armour')), canBeOn(es, kind('int_armour')), canBeOn(es)], [false, true, true]);
 });

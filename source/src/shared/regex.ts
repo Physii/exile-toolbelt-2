@@ -1,6 +1,6 @@
 // Builds search text for PoE 2's stash, vendor and other search boxes. Spaces mean AND, quotes group words, ! excludes
 // and | means OR. Since 3.29, search also reads advanced descriptions, so "35% increased" can be "35(31-35)% increased".
-import { asLine, cover, type Rules } from './regex-match.ts';
+import { asLine, cover, pieces as piecesOf, type Rules } from './regex-match.ts';
 
 export const MAX_SEARCH = 250;
 
@@ -19,6 +19,19 @@ export interface RegexOption {
   tiers?: [min: number, max: number][];
   /** The rest of this item's own text. */
   more?: string[];
+  /** The types of item it can be on (see RegexKind). Missing means every type. */
+  kinds?: string[];
+}
+/**
+ * A type of item in a pool, such as a cluster jewel's enchantment or a flask's kind. Choosing one leaves out the
+ * modifiers that can't be on it.
+ */
+export interface RegexKind {
+  id: string; label: string;
+  /** For grouping the list, such as "Large cluster jewels". */
+  group?: string;
+  /** A search term that finds this type and nothing else in the pool. Without one, the type only shortens the list. */
+  match?: string;
 }
 export interface RegexPool extends Rules {
   options: RegexOption[];
@@ -30,6 +43,7 @@ export interface RegexPool extends Rules {
   share?: boolean;
   /** The options are whole items, so one item can't be two of them. */
   names?: boolean;
+  kinds?: RegexKind[];
 }
 export interface RegexData { source: string; pools: Record<string, RegexPool> }
 
@@ -139,6 +153,8 @@ export interface RegexTarget {
   /** poe.ninja lists with prices for these names. */
   prices?: string[];
   note?: string;
+  /** The start of the line the picks are on, as a pattern, such as "reward: .*" when the picks are part of a longer line. */
+  line?: string;
 }
 
 const gear = (id: string, name: string, more: RegexFilter[] = []): RegexTarget =>
@@ -230,15 +246,27 @@ function termFor(option: RegexOption, min?: number): string {
   return `${before}${sign}(${atLeast(min, 4)})${RANGE}${after}`;
 }
 
-/** The terms for some picks. They may share text, but never match anything that isn't picked. */
-function termsFor(picked: [RegexOption, RegexPick][], pool: RegexPool, canShare: boolean): string[] {
-  const separate = picked.map(([option, pick]) => termFor(option, pick.min));
+/** Whether an option can be on the chosen type of item. */
+export const canBeOn = (option: RegexOption, kind?: RegexKind) => !kind || !option.kinds || option.kinds.includes(kind.id);
+
+/**
+ * The terms for some picks. They may share text, but never match anything that isn't picked. `within` is the type the
+ * search makes sure of: then only that type's modifiers need avoiding, so a shorter piece of text may do.
+ */
+function termsFor(picked: [RegexOption, RegexPick][], pool: RegexPool, canShare: boolean, within?: RegexKind): string[] {
+  const possible = pool.options.filter((o) => canBeOn(o, within));
+  const textOf = (list: RegexOption[]) => [...pool.noise, ...list.flatMap((o) => [o.key, ...(o.more ?? [])])].map(asLine).join('\n');
+  const shortest = (option: RegexOption) => {
+    if (!within) return option.match;
+    const avoid = textOf(possible.filter((o) => o !== option));
+    const piece = piecesOf(asLine(option.key), pool).find((p) => !avoid.includes(p));
+    return piece && piece.length < option.match.length ? piece : option.match;
+  };
+  const separate = picked.map(([option, pick]) => (pick.min ? termFor(option, pick.min) : shortest(option)));
   if (!canShare || !pool.share || picked.length < 2) return separate;
   const simple = picked.filter(([, pick]) => !pick.min).map(([option]) => option);
   const chosen = new Set(simple);
-  const avoid = [
-    ...pool.noise, ...pool.options.flatMap((o) => (chosen.has(o) ? [] : [o.key, ...(o.more ?? [])])),
-  ].map(asLine).join('\n');
+  const avoid = textOf(possible.filter((o) => !chosen.has(o)));
   const { pieces, missed } = cover(simple.map((o) => asLine(o.key)), avoid, pool);
   const shared = [
     ...pieces, ...simple.filter((o) => missed.includes(asLine(o.key))).map((o) => o.match),
@@ -262,12 +290,26 @@ export function buildRegex(state: RegexState, data?: RegexData): RegexResult {
     }
   }
   if (gone.length) problems.push(`These aren't in the game data any more, so they're not in the search: ${gone.join('; ')}`);
+  // The type of item, such as a cluster jewel's enchantment, leaves out what can't be on it.
+  const kindId = state.filters.kind;
+  const kind = kindId ? pool?.kinds?.find((k) => k.id === kindId) : undefined;
+  if (kindId && pool && !kind) problems.push('The chosen type isn\'t in the game data any more, so it\'s not in the search.');
+  const offType = picked.filter(([option]) => !canBeOn(option, kind));
+  if (offType.length) {
+    problems.push(`These can't be on ${kind!.label}, so they're not in the search: ${offType.map(([o]) => labelOf(o)).join('; ')}`);
+    picked.splice(0, picked.length, ...picked.filter(([option]) => canBeOn(option, kind)));
+  }
+  const within = kind?.match ? kind : undefined;
 
   const wanted = picked.filter(([, p]) => !p.avoid);
   const avoided = picked.filter(([, p]) => p.avoid);
   const isAny = !!pool?.names || state.need === 'any';
   const fixed: string[] = [];
-  if (pool && avoided.length) fixed.push(quote(`!${termsFor(avoided, pool, true).join('|')}`));
+  // Some targets keep their picks on one line, such as a Valdo map's reward: there the line's start isn't the pick's.
+  const onLine = (terms: string[]) => (target.line
+    ? `${target.line}(${terms.map((t) => t.replace(/^\^/, '')).join('|')})` : terms.join('|'));
+  if (within) fixed.push(within.match!);
+  if (pool && avoided.length) fixed.push(quote(`!${onLine(termsFor(avoided, pool, true, within))}`));
   for (const filter of target.filters) {
     const value = state.filters[filter.id]?.trim();
     if (!value) continue;
@@ -277,16 +319,16 @@ export function buildRegex(state: RegexState, data?: RegexData): RegexResult {
   }
   if (state.extra.trim()) fixed.push(state.extra.trim());
 
-  const wants = pool && wanted.length ? termsFor(wanted, pool, isAny) : [];
+  const wants = pool && wanted.length ? termsFor(wanted, pool, isAny, within) : [];
   if (!isAny) {
-    const search = [...wants.map(quote), ...fixed].join(' ');
+    const search = [...wants.map((w) => quote(onLine([w]))), ...fixed].join(' ');
     if (search.length > MAX_SEARCH) problems.push(`This is ${search.length - MAX_SEARCH} characters too long for PoE. Remove something.`);
     return { searches: search ? [search] : [], problems };
   }
 
   // If one search is too long, share out the wanted terms. Everything else has to be in each of them.
   const searches: string[] = [];
-  const build = (terms: string[]) => [...(terms.length ? [quote(terms.join('|'))] : []), ...fixed].join(' ');
+  const build = (terms: string[]) => [...(terms.length ? [quote(onLine(terms))] : []), ...fixed].join(' ');
   let group: string[] = [];
   for (const term of wants) {
     if (group.length && build([...group, term]).length > MAX_SEARCH) {
