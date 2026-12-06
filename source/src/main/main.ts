@@ -15,7 +15,7 @@ import { EXAMPLES, FOLDERS, MAX_SEARCH, newState, saveState } from '../shared/re
 import { cleanBar, starterBar } from '../shared/quick-bar.ts';
 import { isWebUrl } from '../shared/tools.ts';
 import type {
-  CheckResult, LibraryKind, ListingsRequest, Rect, SearchForm, SettingsPatch, SettingsState, ToolAction,
+  CheckResult, LibraryKind, ListingsRequest, Prices, Rect, SearchForm, SettingsPatch, SettingsState, ToolAction, Watched,
 } from '../shared/types.ts';
 import {
   copyHoveredItem, focusGame, gameBounds, isGameFocused, isKeyDown, pasteInSearch, pressedSinceLastCall,
@@ -26,6 +26,7 @@ import { createLeveling } from './leveling.ts';
 import { createCharacter } from './character.ts';
 import type { AreaData } from '../shared/client-log.ts';
 import { addChecked, type Checked } from '../shared/session.ts';
+import { ALERT_STEPS, alertTitle, emptyAlerts, priceAlerts, watchKey, type AlertState } from '../shared/alerts.ts';
 import { loadSettings, saveSettings } from './store.ts';
 import { createTools } from './tools.ts';
 import { createUpdates, notify } from './updates.ts';
@@ -52,6 +53,54 @@ let checkId = 0;
 /** Items price-checked since Toolbelt started. */
 let checked: Checked[] = [];
 let lastChecked = '';
+
+// ---- Watchlist price alerts ----
+
+const alertsFile = () => path.join(app.getPath('userData'), 'price-alerts.json');
+let alerts: AlertState = emptyAlerts();
+let alertsBusy = false;
+
+/** Every 10 minutes (poe.ninja updates about hourly): a watched price that moved far enough gets a notification. */
+async function checkPriceAlerts() {
+  if (alertsBusy) return;
+  alertsBusy = true;
+  try {
+    const league = await resolveLeague(settings.league);
+    const watched = settings.watchlist;
+    const lists = new Map<string, Prices>();
+    for (const type of new Set(watched.map((w) => w.type))) {
+      try {
+        lists.set(type, await prices(league, type));
+      } catch { /* that list keeps its baselines until it loads */ }
+    }
+    const divine = [...lists.values()].find((p) => p.divineInChaos)?.divineInChaos;
+    const price = (w: Watched) => {
+      const row = lists.get(w.type)?.rows.find((r) => watchKey({ type: w.type, ...r }) === watchKey(w));
+      return row && !row.lowConfidence ? row.chaos : undefined; // thinly traded prices jump around
+    };
+    const result = priceAlerts(watched, price, alerts, settings.priceAlert, league, Date.now(), divine);
+    alerts = result.state;
+    fs.writeFileSync(alertsFile(), JSON.stringify(alerts));
+    if (!result.alerts.length) return;
+    for (const a of result.alerts) {
+      const each = (n: number) => (divine && n >= divine ? `${(n / divine).toFixed(2)} div` : `${n.toFixed(n >= 10 ? 0 : 1)} ex`);
+      notify(alertTitle(a), `${each(a.from)} to ${each(a.to)} on poe.ninja`);
+    }
+    for (const win of [panel, strip]) if (!win.isDestroyed()) win.webContents.send('price-alerts', alerts.recent);
+  } catch (err) {
+    console.error(err);
+  } finally {
+    alertsBusy = false;
+  }
+}
+
+function startPriceAlerts() {
+  try {
+    alerts = { ...emptyAlerts(), ...JSON.parse(fs.readFileSync(alertsFile(), 'utf8')) };
+  } catch { /* first run */ }
+  setTimeout(() => void checkPriceAlerts(), 60_000);
+  setInterval(() => void checkPriceAlerts(), 10 * 60_000);
+}
 
 // ---- Windows ----
 
@@ -324,7 +373,7 @@ async function priceCheck() {
     const next = addChecked(checked, result, Date.now());
     if (next !== checked) {
       checked = next;
-      panel.webContents.send('checked', checked);
+      for (const win of [panel, strip]) if (!win.isDestroyed()) win.webContents.send('checked', checked);
     }
   });
 }
@@ -422,7 +471,7 @@ const state = (): SettingsState => ({ settings, failedHotkeys });
 function registerIpc() {
   const handle = (channel: string, fn: (e: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown) => {
     ipcMain.handle(channel, (e, ...args) => {
-      const fromStrip = e.sender === strip?.webContents && ['get-leveling', 'area-data', 'get-settings', 'prices'].includes(channel);
+      const fromStrip = e.sender === strip?.webContents && ['get-leveling', 'area-data', 'get-settings', 'prices', 'get-checked', 'get-price-alerts'].includes(channel);
       if (![panel, popup, bar].some((win) => e.sender === win.webContents) && !fromStrip) throw new Error('Not allowed');
       return fn(e, ...args);
     });
@@ -460,6 +509,7 @@ function registerIpc() {
       patch = { ...patch, mainSkills: Object.fromEntries(skills) };
     }
     if (patch.opacity !== undefined) patch = { ...patch, opacity: Math.min(1, Math.max(0.4, patch.opacity)) };
+    if (patch.priceAlert !== undefined) patch = { ...patch, priceAlert: (ALERT_STEPS as readonly number[]).includes(Number(patch.priceAlert)) ? Number(patch.priceAlert) : 0 };
     const next = { ...settings, ...patch };
     saveSettings(next);
     settings = next;
@@ -467,6 +517,7 @@ function registerIpc() {
     if (patch.hotkeys) registerHotkeys();
     if (patch.clientLog !== undefined) void leveling.start();
     if (patch.pobPath !== undefined) void character.start();
+    if (patch.priceAlert !== undefined || patch.watchlist !== undefined || patch.league !== undefined) void checkPriceAlerts();
     updateStrip();
     for (const win of [panel, bar]) win.webContents.send('settings', state());
     return state();
@@ -568,9 +619,10 @@ function registerIpc() {
   handle('get-character', () => character.state());
   handle('refresh-character', () => character.refresh());
   handle('open-pob', () => character.openPob());
+  handle('get-price-alerts', () => alerts.recent);
   handle('clear-checked', () => {
     checked = [];
-    panel.webContents.send('checked', checked);
+    for (const win of [panel, strip]) if (!win.isDestroyed()) win.webContents.send('checked', checked);
   });
   handle('get-update', () => updates.get());
   handle('check-update', () => updates.check());
@@ -623,6 +675,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     registerIpc();
     registerHotkeys();
+    startPriceAlerts();
     setInterval(watchGameFocus, 250);
 
     tray = new Tray(nativeImage.createFromPath(asset('icon.png')).resize({ width: 16, height: 16 }));

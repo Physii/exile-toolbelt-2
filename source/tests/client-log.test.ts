@@ -83,6 +83,26 @@ test('counts map runs: the same map and seed after a hideout trip is one run', (
   assert.equal(mappingSession([], at('23:01:00')), undefined);
 });
 
+test('loot counts for the map it was price-checked in, or the hideout trip after it', () => {
+  const map = (time: string, seed: number) => ({ id: 'MapSinkhole', level: 79, seed, at: at(time) });
+  const maps = [map('20:00:00', 1), map('20:10:00', 2), map('20:20:00', 3)];
+  const loot = [
+    { at: at('19:59:00'), value: 1000 }, // before the session: not counted
+    { at: at('20:03:00'), value: 50 }, { at: at('20:09:59'), value: 30 }, // map 1, the second in the hideout after it
+    { at: at('20:25:00'), value: 100 }, // map 3, still going
+  ];
+  const session = mappingSession(maps, at('20:30:00'), loot)!;
+  assert.deepEqual(session.runs.map((r) => r.loot), [100, 0, 80]); // newest first
+  assert.equal(session.loot, 180);
+  assert.equal(Math.round(session.lootPerHour!), 360); // 180 ex in half an hour
+  // Once the session is over, the last map's loot stops at the 30-minute gap.
+  const later = mappingSession(maps, at('23:00:00'), [...loot, { at: at('20:49:00'), value: 7 }, { at: at('20:51:00'), value: 9 }])!;
+  assert.equal(later.active, false);
+  assert.equal(later.runs[0].loot, 107);
+  // Without loot, everything is 0.
+  assert.equal(mappingSession(maps, at('20:30:00'))!.loot, 0);
+});
+
 test('the act checklist knows which areas this character has been to', () => {
   let s = applyLog(emptyLeveling(), [area('20:00:00', 'G1_1'), area('20:05:00', 'G1_town', 15), area('20:10:00', 'G1_2', 2)], data);
   assert.deepEqual(Object.keys(s.visited!).sort(), ['G1_1', 'G1_2', 'G1_town']);

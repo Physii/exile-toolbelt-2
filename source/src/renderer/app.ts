@@ -1,6 +1,7 @@
 import { isStackable, wikiSearch } from '../shared/item.ts';
 import { convert, priceNote, ratio } from '../shared/exchange.ts';
 import { byValue, type Checked } from '../shared/session.ts';
+import { ALERT_STEPS, alertTitle, type PriceAlert } from '../shared/alerts.ts';
 import { setupCharacter } from './character.ts';
 import { searchQuery, searchUrl } from '../shared/search.ts';
 import { customId, isWebUrl, TOOLS } from '../shared/tools.ts';
@@ -476,6 +477,7 @@ const WATCHLIST = 'watchlist';
 const EXCHANGE = 'exchange';
 const CHECKED = 'checked';
 let checked: Checked[] = [];
+let priceAlertList: PriceAlert[] = [];
 const calc = { amount: '1', from: 'Divine Orb', to: 'Exalted Orb' };
 let catalog: Catalog | undefined;
 let category = 'Currency';
@@ -653,12 +655,12 @@ function renderMarket(warn = false) {
     });
   }
   const counts = [
-    list.length > max ? `Showing ${max} of ${list.length.toLocaleString('en-US')} items.` : `${list.length} items.`,
+    list.length > max ? `Showing ${max} of ${list.length.toLocaleString('en-US')} items.` : `${list.length} item${list.length === 1 ? '' : 's'}.`,
     hidden && `${hidden.toLocaleString('en-US')} thinly traded hidden.`, marketData.note,
   ].filter(Boolean).join(' ');
   note('market-note', counts, warn);
   const visible = list.slice(0, max);
-  out.replaceChildren(...(heat ? heatmap(visible, divine) : [priceTable(visible, divine)]));
+  out.replaceChildren(...(category === WATCHLIST ? [alertsBox()] : []), ...(heat ? heatmap(visible, divine) : [priceTable(visible, divine)]));
 }
 
 const openWiki = (r: Row) => void api.lookUp(wikiSearch(r.name.replace(/ \(.*\)$/, '')));
@@ -777,6 +779,24 @@ function renderChecked() {
     }))));
 }
 
+/** Above the watchlist: whether to alert when a watched price moves, and the latest alerts. */
+function alertsBox(): HTMLElement {
+  const pick = el('select', { attrs: { 'aria-label': 'Price alerts' } },
+    ...ALERT_STEPS.map((n) => new Option(n ? `When a price moves ${n}% or more` : 'Off', String(n))));
+  pick.value = String(settings.priceAlert ?? 0);
+  pick.addEventListener('change', () => void save({ priceAlert: Number(pick.value) }).then(() => renderMarket()));
+  const time = (at: number) => new Date(at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  const recent = priceAlertList.slice(0, 5).map((a) => el('li', { class: a.to >= a.from ? 'up' : 'down' },
+    el('span', { class: 'change' }, alertTitle(a)),
+    el('span', { class: 'note' }, ` ${priceText(a.from, a.divine)} to ${priceText(a.to, a.divine)}, ${time(a.at)}`)));
+  return el('div', { class: 'alerts' },
+    el('label', { class: 'alerts-row' }, 'Price alerts', pick),
+    el('p', { class: 'note' }, settings.priceAlert
+      ? 'Checked against poe.ninja every 10 minutes, skipping thinly traded prices. Windows can hold notifications while you play, so alerts show on the leveling strip too.'
+      : 'Get a Windows notification when a watched price goes up or down.'),
+    recent.length > 0 && el('ul', { class: 'alerts-list' }, ...recent));
+}
+
 function setupSession() {
   const update = (list: Checked[]) => {
     checked = list;
@@ -784,6 +804,12 @@ function setupSession() {
   };
   api.onChecked(update);
   void api.getChecked().then(update);
+  const alerted = (list: PriceAlert[]) => {
+    priceAlertList = list;
+    if (category === WATCHLIST) renderMarket();
+  };
+  api.onPriceAlerts(alerted);
+  void api.getPriceAlerts().then(alerted);
 }
 
 function setupMarket() {

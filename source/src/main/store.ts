@@ -13,6 +13,7 @@ const DEFAULTS: Settings = {
   regexes: [],
   links: [],
   watchlist: [],
+  priceAlert: 0,
   readListingsNote: false,
   updates: 'ask',
   hideOnClickAway: false,

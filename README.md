@@ -27,9 +27,12 @@ Toolbelt checks GitHub for updates, and keeps your settings, notes and saved sea
   yet, and search for the one that matches.
 - **Selling:** copy a ready-made price note (`~b/o 42 exalted`), and see the ratio to ask on the Currency Exchange.
 - **Market:** poe.ninja prices in exalts and divines, with 7-day trends, a heatmap, a watchlist and an exchange
-  calculator.
+  calculator. Watchlist alerts tell you when a watched price moves 5% to 50% (your choice). "Checked this session"
+  lists everything you've priced with Ctrl+D, most valuable first.
 - **Leveling:** follows the game's log to show where you are, the area level against yours, where you can go next, a
   run timer with a split for each act, and your own note for each area. An optional strip shows these over the game.
+- **Mapping:** maps an hour and each map's time, and what your loot is worth: everything you price-check while mapping
+  adds up, per map and per hour.
 - **Search builder:** stash and vendor searches for waystones, precursor tablets, gear, jewels, charms, runes, soul cores,
   omens and more, saved in folders.
 - **Notes**, and **Tools**: the PoE 2 trade site, wiki, PoE2DB, poe2.re, Craft of Exile, poe.ninja and sites you add.

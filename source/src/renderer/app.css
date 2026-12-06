@@ -447,6 +447,14 @@ html.strip-page, html.strip-page body { background: transparent; }
 .lev-act li:not(.done) { color: var(--muted); }
 .lev-act li.here { color: var(--ink); font-weight: 500; }
 .strip-prices { color: var(--muted); }
+.strip-alert.up { color: var(--up); } .strip-alert.down { color: var(--down); }
+.lev-loot { color: var(--currency); }
+
+/* ---- Watchlist price alerts ---- */
+
+.alerts { display: flex; flex-direction: column; gap: 4px; padding: 10px 4px 12px; }
+.alerts-row { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+.alerts-list { margin: 2px 0 0; padding: 0; list-style: none; }
 
 /* ---- Checked this session ---- */
 

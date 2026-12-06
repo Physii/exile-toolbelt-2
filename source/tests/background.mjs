@@ -122,6 +122,17 @@ try {
   assert.ok(divine.exact[0].chaos > 50 && divine.exact[0].divine === 1, JSON.stringify(divine.exact[0]));
   console.log(`ok: a Divine Orb is priced from poe.ninja: ${Math.round(divine.exact[0].chaos)} ex`);
 
+  // Watching it with alerts on remembers today's price, to measure the next move from.
+  await panel(`window.toolbelt.saveSettings({ watchlist: [{ type: 'Currency', name: 'Divine Orb' }], priceAlert: 10 })`);
+  const alertFile = path.join(profile, 'price-alerts.json');
+  let baseline;
+  for (let i = 0; i < 100 && !baseline; i++, await sleep(100)) {
+    baseline = fs.existsSync(alertFile) && JSON.parse(fs.readFileSync(alertFile, 'utf8')).baselines['Currency|Divine Orb|'];
+  }
+  assert.ok(Math.abs(baseline - divine.exact[0].chaos) / baseline < 0.05, `baseline ${baseline}`);
+  assert.deepEqual(await panel('window.toolbelt.getPriceAlerts()'), []);
+  console.log('ok: price alerts remember the watched Divine Orb\'s price');
+
   // An unidentified unique lists every unique on its base, even ones poe.ninja doesn't price.
   const robe = ['Item Class: Body Armours', 'Rarity: Unique', 'Silk Robe', '--------', 'Item Level: 80', '--------', 'Unidentified'].join('\n');
   const unknown = await panel(`window.toolbelt.checkText(${JSON.stringify(robe)})`);

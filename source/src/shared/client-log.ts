@@ -127,8 +127,14 @@ export function steamLibraries(vdf: string): string[] {
 /** Maps with less than this between them are one session. */
 const SESSION_GAP = 30 * 60 * 1000;
 
-/** The latest mapping session: how many maps, how fast, and each map's time. */
-export function mappingSession(maps: MapRun[] = [], now: number) {
+/** Something price-checked: when, and what the whole stack is worth in Exalted Orbs. */
+export interface Loot { at: number; value: number }
+
+/**
+ * The latest mapping session: how many maps, how fast, and each map's time. With `loot`, also what was price-checked
+ * during it: each item counts for the map it was checked in, or the hideout trip after it (until the next map).
+ */
+export function mappingSession(maps: MapRun[] = [], now: number, loot: Loot[] = []) {
   if (!maps.length) return undefined;
   let first = maps.length - 1;
   while (first > 0 && maps[first].at - maps[first - 1].at < SESSION_GAP) first--;
@@ -140,10 +146,16 @@ export function mappingSession(maps: MapRun[] = [], now: number) {
   const finished = took.slice(0, -1) as number[];
   const average = finished.length ? finished.reduce((a, b) => a + b, 0) / finished.length : undefined;
   const span = (active ? now : last.at + (average ?? 0)) - runs[0].at;
+  // The last map's loot ends with the session: now, or the 30-minute gap that ended it.
+  const ends = runs.map((m, i) => runs[i + 1]?.at ?? (active ? Infinity : m.at + SESSION_GAP));
+  const worth = runs.map((m, i) => loot.filter((l) => l.at >= m.at && l.at < ends[i]).reduce((sum, l) => sum + l.value, 0));
+  const total = worth.reduce((a, b) => a + b, 0);
   return {
     start: runs[0].at, active, count: runs.length, average,
     perHour: span > 60_000 ? (runs.length / span) * 3_600_000 : undefined,
-    runs: runs.map((m, i) => ({ ...m, took: took[i] })).reverse(),
+    /** Loot value in Exalted Orbs, in all and an hour. */
+    loot: total, lootPerHour: span > 60_000 ? (total / span) * 3_600_000 : undefined,
+    runs: runs.map((m, i) => ({ ...m, took: took[i], loot: worth[i] })).reverse(),
   };
 }
 

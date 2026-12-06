@@ -1,8 +1,16 @@
 // The Leveling tab, and the strip shown over the game. Both follow what the log says (src/main/leveling.ts).
 import { actAreas, areaName, clock, isHideout, isMap, mappingSession, nextAreas, type AreaData, type Leveling } from '../shared/client-log.ts';
 import type { LevelingState, Settings } from '../shared/types.ts';
+import { alertTitle, type PriceAlert } from '../shared/alerts.ts';
+import type { Checked } from '../shared/session.ts';
 import { priceText } from './dom.ts';
 import { $, api, el, errorText } from './dom.ts';
+
+/** What was price-checked, as loot for the mapping session, and the Divine price to show it in. */
+const lootOf = (checked: Checked[]) => ({
+  loot: checked.map((c) => ({ at: c.at, value: c.each * c.stack })),
+  divine: checked.find((c) => c.divine)?.divine,
+});
 
 /** "Act 1", "Interlude" or "Endgame". */
 const actName = (act: number) => (act >= 10 ? 'Endgame' : act === 6 ? 'Interlude' : `Act ${act}`);
@@ -30,6 +38,7 @@ export function setupLeveling(getSettings: () => { clientLog: string; showStrip:
   let state: LevelingState | undefined;
   let typing = false;
   let noteFor = '';
+  let checked: Checked[] = [];
 
   const render = () => {
     if (!state) return;
@@ -69,13 +78,19 @@ export function setupLeveling(getSettings: () => { clientLog: string; showStrip:
     }
 
     // Mapping: this session's maps, how fast, and each one's time.
-    const session = mappingSession(l.maps, Date.now());
+    // Loot is what was price-checked (Ctrl+D) during the session, each item counted for the map it came from.
+    const { loot, divine } = lootOf(checked);
+    const session = mappingSession(l.maps, Date.now(), loot);
     $('lev-maps-box').hidden = !session;
     if (session) {
       $('lev-maps-sum').textContent = [`${session.count} map${session.count === 1 ? '' : 's'} ${session.active ? 'this session' : 'last session'}`,
         session.perHour && `${session.perHour.toFixed(1)} an hour`, session.average && `${clock(session.average)} each`].filter(Boolean).join(' · ');
+      $('lev-maps-loot').textContent = session.loot > 0
+        ? `Loot ${priceText(session.loot, divine)}${session.lootPerHour ? `, ${priceText(session.lootPerHour, divine)} an hour` : ''}. It counts what you price-check while mapping.`
+        : 'Price-check your loot (hover it in game and press the price check hotkey) and its value adds up here.';
       $('lev-maps').replaceChildren(...session.runs.slice(0, 8).map((m) => el('li', {}, areaName(m.id, data),
-        el('span', { class: 'note' }, ` level ${m.level}${m.took ? ` · ${clock(m.took)}` : ''}`))));
+        el('span', { class: 'note' }, ` level ${m.level}${m.took ? ` · ${clock(m.took)}` : ''}`),
+        m.loot > 0 ? el('span', { class: 'lev-loot' }, ` ${priceText(m.loot, divine)}`) : undefined)));
     }
 
     // Your note for this area. Don't replace what's being typed.
@@ -123,9 +138,11 @@ export function setupLeveling(getSettings: () => { clientLog: string; showStrip:
   });
 
   api.onLeveling((s) => { state = s; render(); });
-  void Promise.all([api.areaData(), api.getLeveling()]).then(([areas, s]) => {
+  api.onChecked((list) => { checked = list; render(); });
+  void Promise.all([api.areaData(), api.getLeveling(), api.getChecked()]).then(([areas, s, list]) => {
     data = areas;
     state = s;
+    checked = list;
     render();
   });
   setInterval(() => { if (state?.leveling.run && !document.hidden) render(); }, 1000);
@@ -144,6 +161,8 @@ export function setupStrip() {
   let data: AreaData = { source: '', areas: {} };
   let state: LevelingState | undefined;
   let prices: string[] = [];
+  let checked: Checked[] = [];
+  let alerts: PriceAlert[] = [];
   // While mapping or in the hideout: the Divine rate and up to three watchlist prices, refreshed every five minutes.
   const loadPrices = async () => {
     try {
@@ -171,6 +190,14 @@ export function setupStrip() {
     const area = data.areas[l.area.id];
     const run = runTime(l, Date.now());
     const first = state!.notes[l.area.id]?.split('\n').find((line) => line.trim());
+    const mapping = isMap(l.area.id, data) || isHideout(l.area.id);
+    // While mapping: maps and loot so far. Any time: a price alert from the last 15 minutes.
+    const { loot, divine } = lootOf(checked);
+    const session = mapping ? mappingSession(l.maps, Date.now(), loot) : undefined;
+    const profit = session?.active && [`${session.count} map${session.count === 1 ? '' : 's'}`,
+      session.loot > 0 && `loot ${priceText(session.loot, divine)}`,
+      session.loot > 0 && session.lootPerHour && `${priceText(session.lootPerHour, divine)} an hour`].filter(Boolean).join(' · ');
+    const alert = alerts.find((a) => Date.now() - a.at < 15 * 60_000);
     box.replaceChildren(...[
       el('div', { class: 'strip-line' },
         el('strong', {}, areaName(l.area.id, data)),
@@ -178,11 +205,23 @@ export function setupStrip() {
         l.character ? el('span', {}, `you ${l.character.level}`) : undefined,
         run ? el('span', { class: 'strip-clock' }, clock(run.total)) : undefined),
       first ? el('div', { class: 'strip-note' }, first) : undefined,
-      prices.length && (isMap(l.area.id, data) || isHideout(l.area.id)) ? el('div', { class: 'strip-note strip-prices' }, prices.join(' · ')) : undefined,
+      profit ? el('div', { class: 'strip-note strip-prices' }, profit) : undefined,
+      prices.length && mapping ? el('div', { class: 'strip-note strip-prices' }, prices.join(' · ')) : undefined,
+      alert ? el('div', { class: `strip-note strip-alert ${alert.to >= alert.from ? 'up' : 'down'}` },
+        `${alertTitle(alert)}: ${priceText(alert.from, alert.divine)} to ${priceText(alert.to, alert.divine)}`) : undefined,
     ].filter((n) => !!n) as HTMLDivElement[]);
   };
   api.onLeveling((s) => { state = s; render(); });
-  void Promise.all([api.areaData(), api.getLeveling()]).then(([areas, s]) => { data = areas; state = s; render(); });
+  api.onChecked((list) => { checked = list; render(); });
+  api.onPriceAlerts((list) => { alerts = list; render(); });
+  void Promise.all([api.areaData(), api.getLeveling(), api.getChecked(), api.getPriceAlerts()]).then(([areas, s, list, recent]) => {
+    data = areas;
+    state = s;
+    checked = list;
+    alerts = recent;
+    render();
+  });
+  setInterval(render, 30_000); // so an alert goes after 15 minutes, and loot an hour keeps up
   setInterval(() => { if (state?.leveling.run) render(); }, 1000);
   void loadPrices();
   setInterval(() => void loadPrices(), 5 * 60 * 1000);

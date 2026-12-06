@@ -20,7 +20,8 @@ async function main() {
       quickBar: [{ name: "Check'ms", searches: [{ name: 'Mapping', text: '"rarity: rare" !corrupted' }, { name: 'Breach tablets', text: 'breach' }] },
         { name: 'Rolling', searches: [{ name: 'Waystone drops', text: '"waystones found.*1[0-9]%"' }, { name: 'Far too long', text: 'x'.repeat(260) }] }, { name: 'Cards', searches: [] }],
       links: [{ name: 'My crafting guide', text: 'https://example.com/' }], watchlist: [{ type: 'Currency', name: 'Mirror Shard' }],
-      clientLog: '', showStrip: false, pobPath: '', mainSkills: {} };
+      clientLog: '', showStrip: false, pobPath: '', mainSkills: {}, priceAlert: 10 };
+    const ago = (minutes) => Date.now() - minutes * 60000;
     let character = { pobDir: 'C:/PoB', working: false, sheet: ${sheet} };
     const nothing = async () => {};
     const data = ${regexData};
@@ -63,12 +64,15 @@ async function main() {
       readFile: async (kind, p) => kind === 'regexes' ? regexes[p] : 'Fractured move speed boots\\n\\n1. Buy a base with item level 86\\n2. Use Deafening Essence of Greed until it has resistances\\n3. Finish on the bench',
       searchFiles: async () => [{ path: 'Crafting/Boots.md', line: '2. Use Deafening Essence of Greed until it has resistances' }],
       onTools: (f) => { on.tools = f; }, onShowTab: nothing,
-      areaData: async () => ({ source: '', areas: {} }), getLeveling: async () => ({ leveling: { recent: [], visited: {}, maps: [] }, notes: {} }),
+      areaData: async () => ({ source: '', areas: {} }), getLeveling: async () => ({ leveling: { area: { id: 'HideoutCanal', level: 65, at: ago(1) }, character: { name: 'Kiwi', className: 'Huntress', level: 81 },
+        recent: [{ id: 'HideoutCanal', at: ago(1) }, { id: 'MapSinkhole', at: ago(12) }], visited: {},
+        maps: [{ id: 'MapSinkhole', level: 79, seed: 1, at: ago(25) }, { id: 'MapBloomingField', level: 80, seed: 2, at: ago(12) }] }, notes: {} }),
       onLeveling: () => {}, getChecked: async () => [
-        { name: 'Divine Orb', rarity: 'Currency', each: 180, stack: 3, divine: 180, at: 1 },
-        { name: 'Headhunter', base: 'Heavy Belt', rarity: 'Unique', each: 4100, stack: 1, divine: 180, at: 2 },
-        { name: 'Orb of Alchemy', rarity: 'Currency', each: 0.4, stack: 18, divine: 180, at: 3 },
-      ], onChecked: () => {}, clearChecked: async () => {}, saveSettings: async (patch) => { Object.assign(settings, patch); return { settings, failedHotkeys: [] }; },
+        { name: 'Divine Orb', rarity: 'Currency', each: 180, stack: 3, divine: 180, at: ago(20) },
+        { name: 'Headhunter', base: 'Heavy Belt', rarity: 'Unique', each: 4100, stack: 1, divine: 180, at: ago(5) },
+        { name: 'Orb of Alchemy', rarity: 'Currency', each: 0.4, stack: 18, divine: 180, at: ago(40) },
+      ], onChecked: () => {}, clearChecked: async () => {},
+      getPriceAlerts: async () => [{ name: 'Mirror Shard', from: 5600, to: 6349, at: ago(4), divine: 122 }], onPriceAlerts: () => {}, saveSettings: async (patch) => { Object.assign(settings, patch); return { settings, failedHotkeys: [] }; },
       getCharacter: async () => character, onCharacter: (f) => { on.character = f; }, refreshCharacter: nothing, openPob: nothing,
     });
     contextBridge.exposeInMainWorld('fake', { online: () => { online = true; }, tools: (s) => on.tools(s),
@@ -107,6 +111,16 @@ async function main() {
   await run(`[...document.querySelectorAll('#categories button')].find((b) => b.innerText === 'Checked this session').click()`);
   assert.deepEqual(await run(`[...document.querySelectorAll('.session-list .session-name')].map((n) => n.innerText)`), ['Headhunter', 'Divine Orb ×3', 'Orb of Alchemy ×18']);
   await shot('market-checked');
+  await run(`[...document.querySelectorAll('#categories button')].find((b) => b.innerText.includes('Watchlist')).click()`);
+  await sleep(300);
+  assert.equal(await run(`document.querySelector('.alerts select').value`), '10');
+  assert.match(await run(`document.querySelector('.alerts-list').innerText`), /^Mirror Shard up 13% 45\.9 div to 52 div, /);
+  await shot('market-watchlist');
+  await run(`document.querySelector('[data-tab=leveling]').click()`);
+  await sleep(300);
+  // Divine Orbs from the first map and Headhunter from the second; the Alchemy was before the session.
+  assert.match(await run(`document.getElementById('lev-maps-loot').innerText`), /^Loot 25\.8 div, 6\d\.\d div an hour\./);
+  await shot('leveling-loot');
   await run(`document.querySelector('[data-tab=tools]').click()`);
   await shot('tools-start');
   await run(`fake.tools({ active: 'craft', open: ['craft', 'wiki', 'lookup:sites', 'page:1'], url: 'https://www.craftofexile.com/',
@@ -151,6 +165,19 @@ async function main() {
   await shot('notes-search');
   await run(`document.querySelector('[data-tab=settings]').click()`);
   await shot('settings-new');
+
+  // The strip over the game, in the hideout during a mapping session, with a price alert.
+  const stripWin = new BrowserWindow({
+    show: false, width: 900, height: 140, frame: false, transparent: true, useContentSize: true,
+    webPreferences: { preload, offscreen: true, contextIsolation: true, sandbox: true },
+  });
+  stripWin.webContents.on('console-message', (e) => { if (e.level === 'error') { problems.push(e.message); console.error(e.message); } });
+  await stripWin.loadFile(path.resolve('dist/index.html'), { hash: 'strip' });
+  await sleep(800);
+  const stripText = await stripWin.webContents.executeJavaScript(`document.getElementById('strip').innerText`);
+  assert.match(stripText, /2 maps · loot 25\.8 div · 6\d\.\d div an hour/, stripText);
+  assert.match(stripText, /Mirror Shard up 13%: 45\.9 div to 52 div/, stripText);
+  fs.writeFileSync('tests/shots/strip-mapping.png', (await stripWin.webContents.capturePage()).toPNG());
 
   // The quick bar, on its own as it is over the game.
   const barWin = new BrowserWindow({

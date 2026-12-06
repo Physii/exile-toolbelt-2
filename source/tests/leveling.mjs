@@ -93,7 +93,9 @@ try {
 
   // In the hideout, the strip also shows prices.
   await until(async () => /1 div = \d+ ex/.test(await strip.run(`document.getElementById('strip').innerText`)), 'prices on the strip', 30000);
-  console.log(`ok: the strip shows prices while mapping: ${(await strip.run(`document.querySelector('.strip-prices').innerText`))}`);
+  const stripLines = await strip.run(`[...document.querySelectorAll('.strip-prices')].map((n) => n.innerText)`);
+  assert.equal(stripLines[0], '2 maps'); // no loot checked yet
+  console.log(`ok: the strip shows maps and prices while mapping: ${stripLines.join(' / ')}`);
 
   // A wrong path says what to do.
   await panel.run(`(() => { document.getElementById('lev-path').value = 'C:\\\\nowhere\\\\Client.txt'; document.getElementById('lev-path-form').requestSubmit(); })()`);

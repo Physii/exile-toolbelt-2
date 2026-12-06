@@ -44,6 +44,8 @@ const api: Api = {
   onCharacter: on('character'),
   clearChecked: () => ipcRenderer.invoke('clear-checked'),
   onChecked: on('checked'),
+  getPriceAlerts: () => ipcRenderer.invoke('get-price-alerts'),
+  onPriceAlerts: on('price-alerts'),
   getUpdate: () => ipcRenderer.invoke('get-update'),
   checkUpdate: () => ipcRenderer.invoke('check-update'),
   downloadUpdate: () => ipcRenderer.invoke('download-update'),

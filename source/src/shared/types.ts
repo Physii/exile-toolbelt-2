@@ -1,4 +1,5 @@
 import type { AreaData, Leveling } from './client-log.ts';
+import type { PriceAlert } from './alerts.ts';
 import type { Checked } from './session.ts';
 import type { CharacterState } from './character.ts';
 import type { RegexData } from './regex.ts';
@@ -96,6 +97,8 @@ export interface Settings {
   notes: string;
   regexes: NamedText[];
   links: NamedText[]; watchlist: Watched[];
+  /** Alert when a watched price moves this many percent (see ALERT_STEPS). 0 is off. */
+  priceAlert: number;
   /** Whether to ask before downloading an update, or download it and install it when Toolbelt closes. */
   updates: 'ask' | 'auto';
   /** Hide the panel when another app, such as the game, is clicked. */
@@ -215,6 +218,9 @@ export interface Api {
   onCharacter(cb: (state: CharacterState) => void): void;
   clearChecked(): Promise<void>;
   onChecked(cb: (list: Checked[]) => void): void;
+  /** Watchlist price alerts, newest first. */
+  getPriceAlerts(): Promise<PriceAlert[]>;
+  onPriceAlerts(cb: (list: PriceAlert[]) => void): void;
   getUpdate(): Promise<UpdateState>;
   checkUpdate(): Promise<UpdateState>;
   downloadUpdate(): Promise<UpdateState>;
