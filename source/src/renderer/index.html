@@ -12,7 +12,6 @@
       <nav role="tablist" aria-label="Tools">
         <button role="tab" data-tab="character">Character</button>
         <button role="tab" data-tab="market">Market</button>
-        <button role="tab" data-tab="check">Price check</button>
         <button role="tab" data-tab="tools">Tools</button>
         <button role="tab" data-tab="leveling">Leveling</button>
         <button role="tab" data-tab="regex">Regex</button>
@@ -89,22 +88,6 @@
           </div>
           <p id="market-note" class="note" role="status"></p>
           <div id="market-out" class="scroll"></div>
-        </div>
-      </section>
-      <section id="check">
-        <div class="pad split">
-          <form id="check-form">
-            <label for="check-text">Item text</label>
-            <textarea id="check-text" spellcheck="false" placeholder="Hover an item in game, press Ctrl+C, then paste it here."></textarea>
-            <button class="primary">Check price</button>
-            <p class="note" id="check-hint"></p>
-            <div id="session-box" hidden>
-              <div class="session-head"><h3 id="session-title"></h3><button type="button" class="plain" id="session-clear">Clear</button></div>
-              <p class="note">Everything you've price-checked in game since Toolbelt started, most valuable first.</p>
-              <ul id="session-list" class="session-list"></ul>
-            </div>
-          </form>
-          <div id="check-out"></div>
         </div>
       </section>
       <section id="tools">

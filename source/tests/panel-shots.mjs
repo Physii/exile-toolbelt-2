@@ -64,7 +64,11 @@ async function main() {
       searchFiles: async () => [{ path: 'Crafting/Boots.md', line: '2. Use Deafening Essence of Greed until it has resistances' }],
       onTools: (f) => { on.tools = f; }, onShowTab: nothing,
       areaData: async () => ({ source: '', areas: {} }), getLeveling: async () => ({ leveling: { recent: [], visited: {}, maps: [] }, notes: {} }),
-      onLeveling: () => {}, getChecked: async () => [], onChecked: () => {}, saveSettings: async (patch) => { Object.assign(settings, patch); return { settings, failedHotkeys: [] }; },
+      onLeveling: () => {}, getChecked: async () => [
+        { name: 'Divine Orb', rarity: 'Currency', each: 180, stack: 3, divine: 180, at: 1 },
+        { name: 'Headhunter', base: 'Heavy Belt', rarity: 'Unique', each: 4100, stack: 1, divine: 180, at: 2 },
+        { name: 'Orb of Alchemy', rarity: 'Currency', each: 0.4, stack: 18, divine: 180, at: 3 },
+      ], onChecked: () => {}, clearChecked: async () => {}, saveSettings: async (patch) => { Object.assign(settings, patch); return { settings, failedHotkeys: [] }; },
       getCharacter: async () => character, onCharacter: (f) => { on.character = f; }, refreshCharacter: nothing, openPob: nothing,
     });
     contextBridge.exposeInMainWorld('fake', { online: () => { online = true; }, tools: (s) => on.tools(s),
@@ -100,6 +104,9 @@ async function main() {
   await shot('market-new');
   await run(`document.getElementById('view-heat').click()`);
   await shot('heatmap-new');
+  await run(`[...document.querySelectorAll('#categories button')].find((b) => b.innerText === 'Checked this session').click()`);
+  assert.deepEqual(await run(`[...document.querySelectorAll('.session-list .session-name')].map((n) => n.innerText)`), ['Headhunter', 'Divine Orb ×3', 'Orb of Alchemy ×18']);
+  await shot('market-checked');
   await run(`document.querySelector('[data-tab=tools]').click()`);
   await shot('tools-start');
   await run(`fake.tools({ active: 'craft', open: ['craft', 'wiki', 'lookup:sites', 'page:1'], url: 'https://www.craftofexile.com/',

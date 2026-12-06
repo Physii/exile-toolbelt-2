@@ -22,7 +22,7 @@ async function save(patch: SettingsPatch) {
   ({ settings, failedHotkeys } = await api.saveSettings(patch));
 }
 
-// ---- Price check card, shared by the Price check tab and the in-game price panel ----
+// ---- Price check card, in the in-game price panel ----
 
 /** For an unidentified unique: which of the uniques it could be to search for. */
 interface UniquePick { chosen?: string; choose: (name?: string) => void }
@@ -474,6 +474,8 @@ function showTab(name: string) {
 
 const WATCHLIST = 'watchlist';
 const EXCHANGE = 'exchange';
+const CHECKED = 'checked';
+let checked: Checked[] = [];
 const calc = { amount: '1', from: 'Divine Orb', to: 'Exalted Orb' };
 let catalog: Catalog | undefined;
 let category = 'Currency';
@@ -489,7 +491,7 @@ function renderCategories() {
     onclick: () => { category = type; renderCategories(); void loadMarket(true); },
     attrs: { 'aria-current': String(type === category) },
   }, ...label);
-  const out: Node[] = [button(WATCHLIST, icon('star'), 'Watchlist'), button(EXCHANGE, 'Exchange calculator')];
+  const out: Node[] = [button(WATCHLIST, icon('star'), 'Watchlist'), button(EXCHANGE, 'Exchange calculator'), button(CHECKED, 'Checked this session')];
   let group = '';
   for (const c of catalog?.categories ?? []) {
     if (c.group !== group) out.push(el('h3', {}, (group = c.group)));
@@ -507,6 +509,10 @@ async function loadMarket(changedList = false) {
       catalog = await api.catalog();
       renderCategories();
       fillLeagues();
+    }
+    if (category === CHECKED) { // needs no prices: each check kept its own
+      renderMarket();
+      return;
     }
     const watched = settings.watchlist;
     const types = category === WATCHLIST ? [...new Set(watched.map((w) => w.type))] : category === EXCHANGE ? ['Currency'] : [category];
@@ -610,6 +616,10 @@ function renderExchange() {
 function renderMarket(warn = false) {
   if (category === EXCHANGE) {
     renderExchange();
+    return;
+  }
+  if (category === CHECKED) {
+    renderChecked();
     return;
   }
   const { divine } = marketData;
@@ -739,26 +749,41 @@ function heatmap(list: typeof marketData.rows, divine?: number): HTMLElement[] {
   ];
 }
 
-/** The Price check tab's list of what was checked in game, most valuable first, with notes to list each. */
-function setupSession() {
-  const render = (list: Checked[]) => {
-    $('session-box').hidden = !list.length;
-    const total = list.reduce((sum, c) => sum + c.each * c.stack, 0);
-    const divine = list.find((c) => c.divine)?.divine;
-    $('session-title').textContent = `Checked this session: ${list.length}, worth ${priceText(total, divine)}`;
-    $('session-list').replaceChildren(...byValue(list).map((c) => {
-      const note = priceNote(c.each, c.divine);
-      const copy = el('button', { class: 'plain', title: note ? `Copy ${note}` : undefined }, 'Copy note');
-      copy.addEventListener('click', () => { if (note) void api.copy(note).then(() => { copy.textContent = 'Copied'; }); });
+/** Market's "Checked this session": what was priced in game with the item hotkey, most valuable first, with notes to list each. */
+function renderChecked() {
+  const q = $<HTMLInputElement>('search').value.trim().toLowerCase();
+  const list = byValue(checked).filter((c) => c.name.toLowerCase().includes(q));
+  const total = checked.reduce((sum, c) => sum + c.each * c.stack, 0);
+  const divine = checked.find((c) => c.divine)?.divine;
+  const out = $('market-out');
+  note('market-note', checked.length ? `${checked.length} checked, worth ${priceText(total, divine)}.` : '');
+  if (!list.length) {
+    const key = settings.hotkeys.check;
+    out.replaceChildren(el('p', { class: 'empty' }, checked.length ? 'Nothing matches your search.'
+      : `Nothing checked yet. In game, hover an item and press ${key || 'the price check hotkey'}, and it's listed here until Toolbelt closes.`));
+    return;
+  }
+  const clear = el('button', { class: 'plain', onclick: () => void api.clearChecked() }, 'Clear');
+  out.replaceChildren(el('div', { class: 'session' },
+    el('div', { class: 'session-head' }, el('p', { class: 'note' }, "Everything you've price-checked in game since Toolbelt started, most valuable first."), clear),
+    el('ul', { class: 'session-list' }, ...list.map((c) => {
+      const text = priceNote(c.each, c.divine);
+      const copy = el('button', { class: 'plain', title: text ? `Copy ${text}` : undefined }, 'Copy note');
+      copy.addEventListener('click', () => { if (text) void api.copy(text).then(() => { copy.textContent = 'Copied'; }); });
       return el('li', { class: `r-${c.rarity.toLowerCase()}` },
         el('span', { class: 'session-name' }, c.name, c.stack > 1 ? el('span', { class: 'note' }, ` ×${c.stack.toLocaleString('en-US')}`) : undefined),
         el('span', {}, c.stack > 1 ? `${priceText(c.each * c.stack, c.divine)} (${priceText(c.each, c.divine)} each)` : priceText(c.each, c.divine)),
-        note ? copy : el('span'));
-    }));
+        text ? copy : el('span'));
+    }))));
+}
+
+function setupSession() {
+  const update = (list: Checked[]) => {
+    checked = list;
+    if (category === CHECKED) renderMarket();
   };
-  $('session-clear').addEventListener('click', () => void api.clearChecked());
-  api.onChecked(render);
-  void api.getChecked().then(render);
+  api.onChecked(update);
+  void api.getChecked().then(update);
 }
 
 function setupMarket() {
@@ -870,18 +895,7 @@ function setupTools() {
   new ResizeObserver(placeTool).observe(form);
 }
 
-// ---- Price check tab, settings ----
-
-function setupCheck() {
-  $('check-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    $('check-out').replaceChildren(el('p', { class: 'note' }, 'Checking…'));
-    const text = $<HTMLTextAreaElement>('check-text').value;
-    const result = await api.checkText(text);
-    if (!result.item) result.message = 'This isn\'t an item. Copy one in game with Ctrl+C, then paste it here.';
-    $('check-out').replaceChildren(checkCard(result));
-  });
-}
+// ---- Settings ----
 
 function fillLeagues() {
   const input = $<HTMLInputElement>('set-league');
@@ -891,8 +905,7 @@ function fillLeagues() {
 }
 
 function showHotkeys() {
-  const { check, panel } = settings.hotkeys;
-  $('check-hint').textContent = check ? `Faster in game: hover an item and press ${check}. Click anywhere else to close the price.` : '';
+  const { panel } = settings.hotkeys;
   $('hide').title = panel ? `Hide (${panel})` : 'Hide';
   if (failedHotkeys.length) {
     note('settings-note', `${failedHotkeys.join(', ')} didn't work. Another app may be using it, or it isn't a valid hotkey.`, true);
@@ -1011,7 +1024,6 @@ async function start() {
   for (const b of document.querySelectorAll<HTMLElement>('nav button')) b.addEventListener('click', () => showTab(b.dataset.tab!));
   api.onShowTab(showTab);
   setupTools();
-  setupCheck();
   setupSession();
   refresh.regex = setupRegex();
   refresh.notes = setupNotes();
