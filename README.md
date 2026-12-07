@@ -14,6 +14,12 @@ favourite PoE 2 sites without leaving the game. It's the PoE 2 sibling of
 
 Toolbelt checks GitHub for updates, and keeps your settings, notes and saved searches when it updates.
 
+## Help, updates and ideas
+
+Join the **[Physii Palace Discord](https://discord.gg/AgBvKeVnZm)**. New versions are posted in `#📦・toolbelt-updates`,
+and bugs, questions and ideas go in `#🐛・toolbelt-help`. You can also
+[open an issue](https://github.com/Physii/exile-toolbelt-2/issues). Settings has buttons for both.
+
 ## What it does
 
 - **Character:** import your character in [Path of Building (PoE2)](https://pathofbuilding.community/) and Toolbelt

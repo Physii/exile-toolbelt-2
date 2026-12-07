@@ -1,3 +1,4 @@
+import { DISCORD, ISSUES } from '../shared/config.ts';
 import { isStackable, wikiSearch } from '../shared/item.ts';
 import { convert, priceNote, ratio } from '../shared/exchange.ts';
 import { byValue, type Checked } from '../shared/session.ts';
@@ -976,6 +977,8 @@ function setupUpdates() {
     call().then(showUpdate, (err) => note('settings-note', errorText(err), true));
   };
   $('update-check').addEventListener('click', () => run(api.checkUpdate));
+  $('open-discord').addEventListener('click', () => void api.openExternal(DISCORD));
+  $('open-issues').addEventListener('click', () => void api.openExternal(ISSUES));
   $('update-action').addEventListener('click', () => {
     const status = $('update-box').classList;
     if (status.contains('ready')) void api.installUpdate();
