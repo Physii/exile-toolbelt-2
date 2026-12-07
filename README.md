@@ -25,21 +25,39 @@ Toolbelt checks GitHub for updates, and keeps your settings, notes and saved sea
   you're wearing, or a trade-off: your main skill's damage, effective health, resistances, movement speed and life,
   as Path of Building works them out. Rings are compared in both ring slots. On the Character tab the slot it fits
   lights up, with everything PoB lists. You can also copy an item in game (Ctrl+C) and paste it there.
+
+  ![The Character tab: equipment laid out like the game's, with a ring compared against both ring slots, and where the build is lacking](source/docs/character.png)
+
 - **Price check:** hover over an item and press Ctrl+D. Choose which mods matter, starting from the exact numbers on
   your item, then search live listings. Waystones are searched by tier and drop chance. Rare items can also be searched
   for open prefixes and suffixes, to find a base with room to craft. No sign-in needed.
+
+  <img src="source/docs/price-check.png" alt="Price check on a rare body armour: its mods with tiers and roll ranges, ticked, ready to search" width="420">
+
 - **Unidentified uniques:** see every unique on that base with its picture and price, including ones nobody is pricing
   yet, and search for the one that matches.
+
+  <img src="source/docs/unidentified.png" alt="An unidentified Silk Robe: the two uniques on that base, one priced at 6,500 divines" width="420">
+
 - **Selling:** copy a ready-made price note (`~b/o 42 exalted`), and see the ratio to ask on the Currency Exchange.
 - **Market:** poe.ninja prices in exalts and divines, with 7-day trends, a heatmap, a watchlist and an exchange
   calculator. Watchlist alerts tell you when a watched price moves 5% to 50% (your choice). "Checked this session"
   lists everything you've priced with Ctrl+D, most valuable first.
+
+  ![The Market tab: currency prices in divines and chaos, 7-day change, trend lines and volume](source/docs/market.png)
+
 - **Leveling:** follows the game's log to show where you are, the area level against yours, where you can go next, a
   run timer with a split for each act, and your own note for each area. An optional strip shows these over the game.
 - **Mapping:** maps an hour and each map's time, and what your loot is worth: everything you price-check while mapping
   adds up, per map and per hour.
 - **Search builder:** stash and vendor searches for waystones, precursor tablets, gear, jewels, charms, runes, soul cores,
-  omens and more, saved in folders.
+  omens and more, saved in folders. With your stash or a vendor open, **Paste in game** types a search straight into
+  its search box.
+
+  ![The search builder: a waystone search that avoids extra fire damage, with Paste in game and Add to quick bar](source/docs/search-builder.png)
+
+- **Quick bar:** press Alt+R in game for a small bar of your searches, in groups. Click one to type it into your stash
+  or vendor search.
 - **Notes**, and **Tools**: the PoE 2 trade site, wiki, PoE2DB, poe2.re, Craft of Exile, poe.ninja and sites you add.
 
 ## Hotkeys
@@ -51,6 +69,7 @@ You can change these in Settings.
 | Alt+W | Show or hide Toolbelt |
 | Ctrl+D while hovering over an item | Check its price |
 | F6 while hovering over an item | Open its wiki page |
+| Alt+R | Show or hide the quick bar |
 
 - Ctrl+D and F6 only work in Path of Exile 2. They copy the item, which replaces what's on your clipboard.
 - **Exiled Exchange 2 also uses Ctrl+D**, so close it or change one of the hotkeys.
