@@ -126,3 +126,26 @@ test('tips say what is lacking, most urgent first', () => {
   }, 1, 2);
   assert.deepEqual(tips(good, skill('Herald of Ice', { dps: 100 })), []);
 });
+
+test('reads PoE 2 1.0 character data, where most mods come as { description }', () => {
+  const [spear, charm] = readGear([
+    {
+      inventoryId: 'Weapon', name: '', typeLine: 'Hardwood Spear', baseType: 'Hardwood Spear', frameType: 0,
+      implicitMods: [{ description: 'Adds 1 to 4 [Physical|Physical] Damage to [Attack|Attacks]' }],
+      explicitMods: [{ description: 'Adds 1 to 3 [Physical|Physical] Damage to [Attack|Attacks]' }, { other: 1 }],
+      runeMods: ['14% increased [Physical] Damage'],
+    },
+    { inventoryId: 'Flask', x: 2, typeLine: 'Thawing Charm', baseType: 'Thawing Charm', utilityMods: ['+25% to [Resistances|Cold Resistance]'] },
+  ]);
+  assert.deepEqual(spear.mods, [
+    { kind: 'rune', text: '14% increased Physical Damage' },
+    { kind: 'implicit', text: 'Adds 1 to 4 Physical Damage to Attacks' },
+    { kind: 'explicit', text: 'Adds 1 to 3 Physical Damage to Attacks' },
+  ]);
+  assert.deepEqual(charm.mods, [{ kind: 'implicit', text: '+25% to Cold Resistance' }]);
+});
+
+test('a character without an ascendancy yet shows only its class', () => {
+  const result = { stats: {}, skills: [], pob: '0.25.0', character: { name: 'New', class: 'Shadow', ascendancy: 'None', level: 13 } };
+  assert.equal(makeSheet({ name: 'New', class: 'Shadow', equipment: [] }, result as never, 1, 2).character.ascendancy, undefined);
+});

@@ -74,6 +74,9 @@ try {
     if (priced !== !!r.item) throw new Error(`${name}: expected ${priced ? 'an item' : 'no item'}`);
   };
 
+  // TOOLBELT_LEAGUE="Early Access" tests on a league with prices, as a new league has none for its first hours.
+  // It's set here, not in a settings file, so the app still starts as a first run.
+  if (process.env.TOOLBELT_LEAGUE) await page.run(`window.toolbelt.saveSettings({ league: ${JSON.stringify(process.env.TOOLBELT_LEAGUE)} })`);
   await click('[data-tab=market]'); // the Character tab opens first
   await page.until('document.querySelectorAll("#market-out tbody tr").length > 10', 'market prices');
   await sleep(1500); // icons

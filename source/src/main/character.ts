@@ -82,13 +82,25 @@ export function createCharacter(options: {
       result = JSON.parse(await fs.promises.readFile(resultFile, 'utf8')) as PobResult;
     } catch { /* reported below */ }
     if (!result || result.error || problem) {
-      publish({ working: false, problem: result?.error ? `Path of Building couldn't read this character: ${result.error}` : problem ?? 'Path of Building finished without a result.' });
+      // PoB keeps a downloaded update in Update/ until it's next opened, and a new league's characters need it.
+      const updateWaiting = fs.existsSync(path.join(dir, 'Update', 'opFile.txt'));
+      publish({
+        working: false,
+        problem: updateWaiting ? 'Path of Building has an update waiting, which this character may need. Open Path of Building to install it, then import your character again.'
+          : result?.error ? `Path of Building couldn't read this character: ${result.error}` : problem ?? 'Path of Building finished without a result.',
+      });
     } else {
-      const importedAt = (await fs.promises.stat(savedChar)).mtimeMs;
-      const sheet = makeSheet(char, result, importedAt, Date.now());
-      await fs.promises.writeFile(savedSheet, JSON.stringify(sheet)).catch((err) => console.error(err));
-      stopComparing(); // it has the old character loaded
-      publish({ working: false, sheet });
+      // If GGG's character data changes shape, say so rather than stay on "Working it out" for good.
+      try {
+        const importedAt = (await fs.promises.stat(savedChar)).mtimeMs;
+        const sheet = makeSheet(char, result, importedAt, Date.now());
+        await fs.promises.writeFile(savedSheet, JSON.stringify(sheet)).catch((err) => console.error(err));
+        stopComparing(); // it has the old character loaded
+        publish({ working: false, sheet });
+      } catch (err) {
+        console.error(err);
+        publish({ working: false, problem: `Toolbelt couldn't read this character's data, which may have changed with a game update: ${(err as Error).message}` });
+      }
     }
     if (again) { again = false; void calculate(); }
   }

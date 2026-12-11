@@ -349,7 +349,13 @@ local function serve()
 
 	local function compare(req)
 		useSkill(req.group, req.part)
-		local item = new("Item", (req.text or ""):gsub("\r", ""))
+		local raw = (req.text or ""):gsub("\r", "")
+		-- PoB 0.25 (PoE 2 1.0) makes items with new("Item"):Item(raw), and refuses the older new("Item", raw) at once.
+		local ok, item = pcall(new, "Item", raw)
+		if not ok then
+			if not tostring(item):find("Extra argument", 1, true) then error(item, 0) end
+			item = new("Item"):Item(raw)
+		end
 		if not item.base then return { error = "Path of Building doesn't know this item." } end
 		local items = build.itemsTab
 		local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()

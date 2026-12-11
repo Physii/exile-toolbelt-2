@@ -74,7 +74,11 @@ try {
   await until(() => panel.run(`!!document.querySelector('nav button')`), 'the panel to load', 10000);
   assert.equal(await panel.run(`document.querySelector('nav button').dataset.tab`), 'character');
   await until(async () => (await panel.run(`document.querySelector('nav button').getAttribute('aria-selected')`)) === 'true', 'the Character tab to open first', 10000);
-  await until(async () => !(await panel.run(`document.getElementById('char-body').hidden`)), 'the character sheet');
+  const waitingForPob = () => panel.run(`/update waiting/.test(document.getElementById('char-empty-status').innerText + document.getElementById('char-status').innerText)`);
+  await until(async () => !(await panel.run(`document.getElementById('char-body').hidden`)) || await waitingForPob(), 'the character sheet')
+    .catch(async (err) => { throw new Error(`${err.message}. The Character tab says: ${await text('char-empty-status')} ${await text('char-status')}`); });
+  // A new league's character can need PoB's update, which only installs when PoB is opened.
+  if (await waitingForPob()) throw Object.assign(new Error('Skipped: Path of Building has an update waiting, and Toolbelt says so. Open PoB to install it, import the character again, then run this again.'), { skip: true });
   assert.equal(await text('char-name'), response.character.name);
   assert.match(await text('char-class'), new RegExp(`level ${response.character.level}`));
   const dps = async () => Number((await text('char-dps')).replace(/,/g, ''));
@@ -143,8 +147,11 @@ try {
 
   console.log('Character test passed');
 } catch (err) {
-  failed = true;
-  console.error(err);
+  if (err.skip) console.log(err.message);
+  else {
+    failed = true;
+    console.error(err);
+  }
 } finally {
   app.kill();
   await sleep(1500);

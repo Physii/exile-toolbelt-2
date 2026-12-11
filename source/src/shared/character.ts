@@ -116,9 +116,13 @@ export function weaponStats(properties: ApiProperty[]): WeaponStats | undefined 
 }
 
 const MOD_KEYS: [string, ModKind][] = [
-  ['enchantMods', 'enchant'], ['runeMods', 'rune'], ['implicitMods', 'implicit'], ['fracturedMods', 'fractured'],
-  ['explicitMods', 'explicit'], ['desecratedMods', 'desecrated'], ['craftedMods', 'crafted'],
+  ['enchantMods', 'enchant'], ['runeMods', 'rune'], ['implicitMods', 'implicit'], ['utilityMods', 'implicit'],
+  ['fracturedMods', 'fractured'], ['explicitMods', 'explicit'], ['desecratedMods', 'desecrated'], ['craftedMods', 'crafted'],
 ];
+
+/** A mod's text. Since PoE 2 1.0, GGG's character data gives most mods as { description }, and some still as text. */
+const modText = (mod: unknown): string => (typeof mod === 'string' ? mod
+  : typeof (mod as { description?: unknown })?.description === 'string' ? (mod as { description: string }).description : '');
 
 /** Equipped items from GGG's character data. Flasks and charms come last, in their belt order. */
 export function readGear(equipment: any[]): GearItem[] {
@@ -141,7 +145,7 @@ export function readGear(equipment: any[]): GearItem[] {
     skills: (e.grantedSkills ?? []).map((s: ApiProperty) => s.values?.[0]?.[0]).filter(Boolean).map(plain),
     socketed: (e.socketedItems ?? []).filter((s: any) => !s.support && /Rune|Soul Core|Idol|Talisman/i.test(`${s.typeLine} ${s.baseType ?? ''}`))
       .map((s: any) => plain(s.typeLine)),
-    mods: MOD_KEYS.flatMap(([key, kind]) => (e[key] ?? []).map((text: string) => ({ kind, text: plain(text) }))),
+    mods: MOD_KEYS.flatMap(([key, kind]) => (e[key] ?? []).map(modText).filter(Boolean).map((text: string) => ({ kind, text: plain(text) }))),
     weapon: /^(Weapon|Offhand)2?$/.test(e.inventoryId) ? weaponStats(e.properties ?? []) : undefined,
   }));
   return items.sort((a, b) => slotOrder(a.slot) - slotOrder(b.slot));
@@ -221,7 +225,8 @@ export function makeSheet(char: any, result: PobResult, importedAt: number, now:
     character: {
       name: result.character?.name ?? char.name, league: result.character?.league ?? char.league,
       level: result.character?.level ?? char.level, class: result.character?.class ?? char.class,
-      ascendancy: result.character?.ascendancy,
+      // PoB calls a character without an ascendancy yet "None".
+      ascendancy: result.character?.ascendancy === 'None' ? undefined : result.character?.ascendancy,
     },
     stats: result.stats ?? {},
     skills: skillList(result.skills ?? []),

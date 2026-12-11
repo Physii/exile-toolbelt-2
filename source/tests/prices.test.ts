@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import { loadList, resetLists } from '../src/shared/ninja.ts';
-import { divinePrice, exchangeRows, stashRows } from '../src/shared/rows.ts';
+import { divinePrice, exchangeRows, iconUrl, stashRows } from '../src/shared/rows.ts';
 
 const realFetch = globalThis.fetch;
 const MINUTE = 60 * 1000;
@@ -96,4 +96,15 @@ test('PoE 2 prices are kept in Exalted Orbs, with the Divine price beside them',
   assert.deepEqual(exchangeRows(runes, 450).map((r) => [r.name, r.chaos, r.lowConfidence]), [['Adept Rune', 45, true]]);
   const [robe] = stashRows({ lines: [{ name: 'Temporalis', baseType: 'Silk Robe', primaryValue: 2, listingCount: 40 }] }, 450);
   assert.deepEqual([robe.chaos, robe.divine, robe.detail, robe.lowConfidence], [900, 2, 'Silk Robe', false]);
+});
+
+test('item pictures work as paths on GGG\'s image server and as poe.ninja\'s own addresses (PoE 2 1.0)', () => {
+  assert.equal(iconUrl('/gen/image/divine.png'), 'https://web.poecdn.com/gen/image/divine.png');
+  const ninja = 'https://assets.poe.ninja/poe2/items/stackablecurrency/vaalcatalyst.webp';
+  assert.equal(iconUrl(ninja), ninja);
+  assert.equal(iconUrl('https://web.poecdn.com/x.png'), 'https://web.poecdn.com/x.png');
+  // Anything else would be blocked by the panel's security policy, so it isn't used.
+  assert.equal(iconUrl('https://example.com/x.png'), undefined);
+  assert.equal(iconUrl(undefined), undefined);
+  assert.equal(exchangeRows({ lines: [{ id: 'v', primaryValue: 1 }], items: [{ id: 'v', name: 'Vaal Catalyst', image: ninja }] })[0].icon, ninja);
 });

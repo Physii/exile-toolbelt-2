@@ -33,6 +33,8 @@ const notes = site('127.0.0.1', 'notes');
 fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({
   version: 4, serverUrl: 'http://127.0.0.1:1', hotkeys: // an old price server, which must be ignored
     { panel: '', check: '', wiki: '', bar: '' },
+  // TOOLBELT_LEAGUE="Early Access" tests on a league with prices, as a new league has none for its first hours.
+  ...(process.env.TOOLBELT_LEAGUE && { league: process.env.TOOLBELT_LEAGUE }),
   opacity: 0.96, notes: 'notes from an older version', regexes: [{ name: 'Old search', text: '"six links"' }],
   links: [{ name: 'Craft', text: craft }, { name: 'Notes', text: notes }],
 }));
@@ -178,6 +180,14 @@ try {
 
   for (const type of ['Currency', 'UniqueArmours']) {
     const list = await panel(`window.toolbelt.prices('${type}').then((p) => ({ ...p, rows: p.rows.length }))`);
+    // In a new league's first hours poe.ninja has no unique prices at all. Skip only when its own list is empty too.
+    if (list.rows === 0 && type !== 'Currency') {
+      const league = (await panel('window.toolbelt.getSettings()')).settings.league || 'Conquerors of Wraeclast';
+      const res = await fetch(`https://poe.ninja/poe2/api/economy/stash/current/item/overview?${new URLSearchParams({ league, type })}`,
+        { headers: { 'User-Agent': 'ExileToolbelt2-tests (contact: https://github.com/Physii/exile-toolbelt-2)' } });
+      const lines = res.ok ? (await res.json()).lines?.length ?? 0 : 0;
+      if (!lines) { console.log(`skipped: poe.ninja has no ${type} prices for ${league} yet`); continue; }
+    }
     assert.ok(list.rows >= 20 && list.divineInChaos > 0 && !list.stale, JSON.stringify(list));
     console.log(`ok: ${list.rows} ${type} prices, made ${Math.round((Date.now() - list.fetchedAt) / 60000)} minutes ago`);
   }
@@ -232,7 +242,10 @@ try {
   await regex(`document.getElementById('regex-new').click()`);
   await until(() => panel(`!document.getElementById('regex-empty').hidden`), 'the list of builders');
   await start('Runes');
-  await until(() => panel(`!document.getElementById('regex-price-row').hidden && document.querySelectorAll('#regex-options .pick .note').length > 40`), 'rune prices');
+  // Over 40 runes priced, or fewer when poe.ninja lists fewer, as in a new league's first hours.
+  const listed = await panel(`window.toolbelt.prices('Runes').then((p) => p.rows.length)`);
+  const enough = Math.min(40, Math.max(1, Math.floor(listed / 2)));
+  await until(() => panel(`!document.getElementById('regex-price-row').hidden && document.querySelectorAll('#regex-options .pick .note').length > ${enough}`), 'rune prices');
   await regex(`document.getElementById('regex-worth').value = '10'; document.getElementById('regex-worth-pick').click();`);
   await until(() => Object.keys(savedSearch('Currency and crafting', 'Runes search.json')?.picks ?? {}).length > 0, 'the valuable runes');
   // poe.ninja's rune list also has things that aren't runes, which have their own builders.
