@@ -109,6 +109,19 @@ test('an unidentified unique lists every unique on its base, priced or not', () 
   assert.equal(build(items.uniqueFocus)!.uniques, undefined);
 });
 
+test('the unique list is the trade site\'s: new uniques, real names, and only pictures from the game', () => {
+  const all = Object.values(data.uniques).flat();
+  assert.ok(all.every(([name, icon]) => name && name !== 'INCOMPLETE' && (icon === '' || icon.startsWith('https://web.poecdn.com/'))));
+  const on = (base: string) => data.uniques[base]?.map(([name]) => name) ?? [];
+  // 1.0's uniques, a misspelling fixed (Exiled Exchange 2 had "Brynabas"), and a renamed unique keeping its picture.
+  assert.ok(on('Bastard Sword').includes('Shiversting'));
+  assert.deepEqual(data.uniques['Wide Belt']?.find(([name]) => name === 'Byrnabas')?.[1].endsWith('/Byrnabas.png'), true);
+  assert.ok(!on('Wide Belt').includes('Brynabas'));
+  assert.ok(on('Raider Plate').includes('The Road Warrior'));
+  const ring = build(text('Item Class: Rings', 'Rarity: Unique', 'Ring', '--------', 'Item Level: 80', '--------', 'Unidentified'))!;
+  assert.ok(ring.uniques?.some(([name]) => name === "Zaida's Longevity"));
+});
+
 test('charms, magic items and unidentified rares find their base', () => {
   assert.equal(build(items.charm)!.presets[0].type, 'Silver Charm');
   assert.equal(build(items.magicMace)!.presets[1].type, 'Temple Maul');

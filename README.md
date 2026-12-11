@@ -107,8 +107,8 @@ Settings, notes, saved searches and leveling notes are in `%APPDATA%\Exile Toolb
 - Character stats and damage are worked out by [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2)
   (MIT licence), from your own install, run with [LuaJIT](https://luajit.org) (MIT licence).
 - Average prices come from [poe.ninja](https://poe.ninja).
-- Trade stat data, base types and the unique list are adapted from [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2)
-  (MIT licence), a fork of Awakened PoE Trade.
+- Trade stat data, base types and unique art are adapted from [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2)
+  (MIT licence), a fork of Awakened PoE Trade. The list of uniques comes from the PoE 2 trade site.
 - Search builder and area data come from [RePoE](https://github.com/repoe-fork/repoe) (MIT code). The game text and data
   belong to Grinding Gear Games.
 - Ads are blocked with [Ghostery's ad blocker](https://github.com/ghostery/adblocker) (MPL-2.0).

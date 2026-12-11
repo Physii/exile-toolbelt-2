@@ -7,7 +7,7 @@ import { asLine, patterns, pieces } from '../src/shared/regex-match.ts';
 
 const REPOE = 'https://repoe-fork.github.io/poe2';
 const trade = JSON.parse(fs.readFileSync('static/trade-data.json', 'utf8'));
-const ref = trade.source.split('@')[1];
+const ref = trade.source.split('@')[1].split(' ')[0];
 async function get(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: error ${res.status}`);

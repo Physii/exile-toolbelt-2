@@ -46,9 +46,11 @@ Run every command below in this folder.
   if it refuses a request. It also asks for a contact: `CONTACT` in `src/shared/config.ts` is Toolbelt's GitHub
   page. **If you share your own version, change it to your own public contact.** It says not to use its API to directly replicate its site. Its builds API is off-limits, so
   builds open on its site.
-- Uses no code or art from other overlay apps. `static/trade-data.json` (stat ids, base types, bulk tags and every
-  unique with its base and art) is adapted from [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2) under
-  its MIT licence, which ships with the app. `static/regex-data.json` and `static/areas.json` use RePoE's PoE 2 export
+- Uses no code or art from other overlay apps. `static/trade-data.json` (stat ids, base types, bulk tags and each
+  unique's art) is adapted from [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2) under its MIT licence,
+  which ships with the app. Which uniques are on which base comes from the trade site's own list
+  (`/api/trade2/data/items`, downloaded by `update-data`, never by the app), as it has a new league's uniques on launch
+  day. `static/regex-data.json` and `static/areas.json` use RePoE's PoE 2 export
   ([RePoE](https://github.com/repoe-fork/repoe), MIT code). RePoE's licence says its game data belongs to Grinding Gear
   Games and must follow GGG's terms. Only include what the app needs.
 - **After a patch**, run `npm run refresh-data`. It runs `update-data`, `update-regex-data` and `update-area-data`, then
