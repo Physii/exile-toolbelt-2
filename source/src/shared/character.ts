@@ -74,6 +74,8 @@ export interface CharacterState {
   /** Path of Building (PoE2)'s folder, when it was found. */
   pobDir?: string;
   problem?: string;
+  /** What to do next in Path of Building, before there's a character. */
+  hint?: string;
   working: boolean;
   sheet?: CharacterSheet;
 }

@@ -4,7 +4,7 @@
 // companion. Each press of an item hotkey sends one copy (one action) and reads the clipboard at most once. Without a
 // press, it does neither. Live listings are in trade-api.ts.
 import {
-  app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray,
+  app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray,
 } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -133,6 +133,9 @@ function onScreen(b?: Rect): Rect | undefined {
   return visible ? b : undefined;
 }
 
+/** A file dialog is open over the panel. */
+let choosing = false;
+
 function createPanel() {
   panel = appWindow({ width: 1120, height: 740, ...onScreen(settings.bounds), minWidth: 760, minHeight: 480 }, 'panel');
   const remember = () => {
@@ -145,7 +148,7 @@ function createPanel() {
     if (!settings.hideOnClickAway) return;
     // A moment later, so focus moving to the price panel or a message box doesn't count as clicking away.
     setTimeout(() => {
-      if (quitting || !settings.hideOnClickAway || !panel.isVisible() || BrowserWindow.getFocusedWindow()) return;
+      if (quitting || choosing || !settings.hideOnClickAway || !panel.isVisible() || BrowserWindow.getFocusedWindow()) return;
       panel.hide();
     }, 150);
   });
@@ -643,6 +646,20 @@ function registerIpc() {
   handle('get-character', () => character.state());
   handle('refresh-character', () => character.refresh());
   handle('open-pob', () => character.openPob());
+  handle('find-character', () => character.findAgain());
+  handle('choose-pob', async () => {
+    choosing = true; // the panel mustn't hide while the file dialog has focus
+    try {
+      const { canceled, filePaths } = await dialog.showOpenDialog(panel, {
+        title: 'Find Path of Building (PoE2)', buttonLabel: 'Use this',
+        defaultPath: character.state().pobDir ?? app.getPath('appData'),
+        filters: [{ name: 'Path of Building-PoE2.exe', extensions: ['exe'] }], properties: ['openFile', 'dontAddToRecent'],
+      });
+      return canceled || !filePaths[0] ? undefined : path.dirname(filePaths[0]);
+    } finally {
+      choosing = false;
+    }
+  });
   handle('compare-item', (_e, text: string) => {
     text = String(text);
     if (!parseItem(text)) throw new Error("That isn't an item. In game, hover it and press Ctrl+C, then paste here.");

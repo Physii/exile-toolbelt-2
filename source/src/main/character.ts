@@ -3,7 +3,7 @@
 // own calculations on it without opening PoB (static/pob/character.lua, with a small LuaJIT that uses PoB's lua51.dll).
 // It only reads PoB's folder. It never sees or sends your Path of Exile login: PoB does the import.
 import { app, shell } from 'electron';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
@@ -18,6 +18,35 @@ const luaDir = () => (app.isPackaged ? path.join(process.resourcesPath, 'pob') :
 
 export const defaultPobDir = () => path.join(app.getPath('appData'), 'Path of Building Community (PoE2)');
 const isPob = (dir: string) => ['Launch.lua', 'lua51.dll', path.join('Modules', 'Main.lua')].every((f) => fs.existsSync(path.join(dir, f)));
+
+/** A command's output, or nothing if it fails. */
+const output = (file: string, args: string[]) => new Promise<string>((done) => {
+  execFile(file, args, { windowsHide: true, timeout: 10_000 }, (err, stdout) => done(err ? '' : String(stdout)));
+});
+const UNINSTALL_KEY = 'Microsoft\\Windows\\CurrentVersion\\Uninstall\\Path of Building Community (PoE2)';
+
+/** Reads the folder out of `reg query ... /v InstallLocation`. */
+export const installLocation = (regOutput: string) =>
+  /InstallLocation\s+REG_\w+\s+(.+)/.exec(regOutput)?.[1].trim().replace(/^"(.*)"$/, '$1') || undefined;
+
+/**
+ * Path of Building (PoE2)'s folder. Where it's running from comes first, because that's where it saves imports. Then where
+ * its installer put it, then the usual folders, so a copy from the zip or on another drive is found when it's open.
+ */
+export async function findPob(): Promise<string | undefined> {
+  const listed = await output('tasklist.exe', ['/FI', `IMAGENAME eq ${EXE}`, '/NH', '/FO', 'CSV']);
+  const running = listed.includes(EXE) ? (await output('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+    `(Get-CimInstance Win32_Process -Filter "Name='${EXE}'" | Select-Object -First 1).ExecutablePath`])).trim() : '';
+  const installed: string[] = [];
+  for (const root of ['HKCU\\Software', 'HKLM\\Software', 'HKLM\\Software\\WOW6432Node']) {
+    const dir = installLocation(await output('reg.exe', ['query', `${root}\\${UNINSTALL_KEY}`, '/v', 'InstallLocation']));
+    if (dir) installed.push(dir);
+  }
+  const { LOCALAPPDATA, ProgramFiles, 'ProgramFiles(x86)': ProgramFilesX86 } = process.env;
+  const usual = [LOCALAPPDATA && path.join(LOCALAPPDATA, 'Programs'), ProgramFiles, ProgramFilesX86]
+    .filter((d): d is string => !!d).map((d) => path.join(d, 'Path of Building Community (PoE2)'));
+  return [running && path.dirname(running), ...installed, defaultPobDir(), ...usual].find((d) => d && isPob(d)) || undefined;
+}
 const pobVersion = (dir: string) => {
   try {
     return /<Version[^>]*number="([^"]+)"/.exec(fs.readFileSync(path.join(dir, 'manifest.xml'), 'utf8'))?.[1] ?? '';
@@ -35,6 +64,8 @@ export function createCharacter(options: {
   mainSkills: () => Record<string, string>;
   /** Tests point this at a character file of their own instead of PoB's. */
   responseFile?: string;
+  /** Tests can say where PoB is, instead of looking. */
+  findPob?: () => Promise<string | undefined>;
 }) {
   const savedChar = path.join(options.dataDir, 'character.json');
   const savedSheet = path.join(options.dataDir, 'character-sheet.json');
@@ -197,7 +228,13 @@ export function createCharacter(options: {
     } catch {
       return; // PoB may still be writing it
     }
-    if (!data?.character?.equipment) return;
+    if (!data?.character?.equipment) {
+      // After signing in, PoB fetches the character list. The character itself comes with Items and Skills.
+      if (Array.isArray(data?.characters) && !state.sheet) {
+        publish({ hint: 'Path of Building is signed in. Now choose your character there and press Items and Skills.' });
+      }
+      return;
+    }
     let saved = '';
     try { saved = await fs.promises.readFile(savedChar, 'utf8'); } catch { /* first one */ }
     if (saved === text && state.sheet) return;
@@ -206,30 +243,46 @@ export function createCharacter(options: {
     await calculate();
   }
 
+  let starts = 0;
+  async function start() {
+    const run = ++starts;
+    const chosen = options.chosenDir().trim();
+    const dir = chosen || await (options.findPob ?? findPob)();
+    if (run !== starts) return; // started again meanwhile
+    if (watching) fs.unwatchFile(watching);
+    watching = undefined;
+    stopComparing();
+    lastText = '';
+    if (!dir || !isPob(dir)) {
+      publish({
+        pobDir: undefined, hint: undefined,
+        problem: chosen ? 'There\'s no Path of Building (PoE2) in that folder. Press Find it and pick Path of Building-PoE2.exe.'
+          : 'Couldn\'t find Path of Building (PoE2). Install it, or if you have it, open it or press Find it below.',
+      });
+      return;
+    }
+    publish({ pobDir: dir, problem: undefined });
+    watching = responseFile()!;
+    fs.watchFile(watching, { interval: 2000 }, () => void check());
+    await check();
+    // A new PoB version can change the numbers, so work the saved character out again.
+    if (state.sheet && state.sheet.pob !== pobVersion(dir) && !state.working) await calculate();
+    else if (!state.sheet) await calculate();
+  }
+
   return {
     state: () => state,
-    async start() {
-      if (watching) fs.unwatchFile(watching);
-      watching = undefined;
-      stopComparing();
-      lastText = '';
-      const chosen = options.chosenDir().trim();
-      const dir = chosen || defaultPobDir();
-      if (!isPob(dir)) {
-        publish({
-          pobDir: undefined,
-          problem: chosen ? 'There\'s no Path of Building (PoE2) in that folder. It\'s the folder with Path of Building-PoE2.exe in it.'
-            : 'Couldn\'t find Path of Building (PoE2). Install it from pathofbuilding.community, or choose its folder below.',
-        });
-        return;
-      }
-      publish({ pobDir: dir, problem: undefined });
-      watching = responseFile()!;
-      fs.watchFile(watching, { interval: 2000 }, () => void check());
-      await check();
-      // A new PoB version can change the numbers, so work the saved character out again.
-      if (state.sheet && state.sheet.pob !== pobVersion(dir) && !state.working) await calculate();
-      else if (!state.sheet) await calculate();
+    start,
+    /**
+     * Before there's a character, looks for PoB again each time the tab is shown: it may have just been installed, or
+     * opened from a folder Toolbelt didn't know.
+     */
+    async findAgain() {
+      if (state.sheet || state.working || options.chosenDir().trim()) return state;
+      const dir = await (options.findPob ?? findPob)();
+      if (dir && dir !== state.pobDir) await start();
+      else if (dir) await check();
+      return state;
     },
     refresh: () => calculate(),
     compare,

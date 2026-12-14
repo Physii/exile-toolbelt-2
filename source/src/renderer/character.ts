@@ -167,7 +167,10 @@ export function setupCharacter(getSettings: () => { pobPath: string; mainSkills:
     $('char-status').textContent = state.working ? 'Working it out with Path of Building…' : state.problem ?? (sheet
       ? `Imported in Path of Building on ${when(sheet.importedAt)}. Worked out with PoB ${sheet.pob}.` : '');
     $('char-status').classList.toggle('bad', !!state.problem);
-    $('char-empty-status').textContent = $('char-status').textContent;
+    // Before the first import, say what Toolbelt is waiting for, so it's clear it found Path of Building.
+    const waiting = !sheet && !state.working && !state.problem && state.pobDir
+      ? state.hint ?? `Found Path of Building in ${state.pobDir}. Waiting for you to import a character there…` : '';
+    $('char-empty-status').textContent = waiting || $('char-status').textContent;
     $('char-empty-status').classList.toggle('bad', !!state.problem);
     $<HTMLButtonElement>('char-refresh').disabled = !state.pobDir || state.working || !sheet;
     for (const id of ['char-open-pob', 'char-empty-open']) $(id).hidden = !state.pobDir;
@@ -318,6 +321,13 @@ export function setupCharacter(getSettings: () => { pobPath: string; mainSkills:
     e.preventDefault();
     void save({ pobPath: $<HTMLInputElement>('char-path').value.trim() });
   });
+  $('char-find-pob').addEventListener('click', () => void api.choosePob().then((dir) => {
+    if (dir) return save({ pobPath: dir });
+  }).catch((err) => { $('char-empty-status').textContent = errorText(err); }));
   api.onCharacter((next) => { state = next; render(); });
-  return () => void api.getCharacter().then((next) => { state = next; render(); });
+  // Each time the tab is shown: Path of Building may have been installed or opened since.
+  return () => {
+    void api.getCharacter().then((next) => { state = next; render(); });
+    void api.findCharacter().then((next) => { state = next; render(); }).catch((err) => console.error(err));
+  };
 }

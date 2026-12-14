@@ -219,6 +219,10 @@ export interface Api {
   getCharacter(): Promise<CharacterState>;
   refreshCharacter(): Promise<void>;
   openPob(): Promise<void>;
+  /** Looks for Path of Building again, if there's no character yet. */
+  findCharacter(): Promise<CharacterState>;
+  /** Asks where Path of Building-PoE2.exe is. Its folder, or nothing if cancelled. */
+  choosePob(): Promise<string | undefined>;
   onCharacter(cb: (state: CharacterState) => void): void;
   /** Compares an item, as the game copies it, with the character's gear. */
   compareItem(text: string): Promise<Compared>;

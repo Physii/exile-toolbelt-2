@@ -41,6 +41,8 @@ const api: Api = {
   getCharacter: () => ipcRenderer.invoke('get-character'),
   refreshCharacter: () => ipcRenderer.invoke('refresh-character'),
   openPob: () => ipcRenderer.invoke('open-pob'),
+  findCharacter: () => ipcRenderer.invoke('find-character'),
+  choosePob: () => ipcRenderer.invoke('choose-pob'),
   onCharacter: on('character'),
   compareItem: (text) => ipcRenderer.invoke('compare-item', text),
   getCompared: () => ipcRenderer.invoke('get-compared'),

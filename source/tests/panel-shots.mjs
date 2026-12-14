@@ -79,10 +79,12 @@ async function main() {
       ], onChecked: () => {}, clearChecked: async () => {},
       getPriceAlerts: async () => [{ name: 'Mirror Shard', from: 5600, to: 6349, at: ago(4), divine: 122 }], onPriceAlerts: () => {}, saveSettings: async (patch) => { Object.assign(settings, patch); return { settings, failedHotkeys: [] }; },
       getCharacter: async () => character, onCharacter: (f) => { on.character = f; }, refreshCharacter: nothing, openPob: nothing,
+      findCharacter: async () => character, choosePob: nothing,
       compareItem: async () => (${JSON.stringify(bowCompared)}), getCompared: async () => undefined, onCompared: (f) => { on.compared = f; },
     });
     contextBridge.exposeInMainWorld('fake', { online: () => { online = true; }, tools: (s) => on.tools(s), compared: (c) => on.compared(c),
-      noCharacter: () => { character = { working: false, problem: "Couldn't find Path of Building (PoE2). Install it from pathofbuilding.community, or choose its folder below." }; on.character(character); } });`);
+      noCharacter: () => { character = { working: false, problem: "Couldn't find Path of Building (PoE2). Install it, or if you have it, open it or press Find it below." }; on.character(character); },
+      waiting: (hint) => { character = { working: false, pobDir: 'D:\\\\Games\\\\PoB2', hint }; on.character(character); } });`);
   const win = new BrowserWindow({
     show: false, width: 1120, height: 740, frame: false, useContentSize: true,
     webPreferences: { preload, offscreen: true, contextIsolation: true, sandbox: true },
@@ -144,6 +146,12 @@ async function main() {
   await shot('character-end');
   await run(`fake.noCharacter()`);
   await shot('character-none');
+  await run(`fake.waiting()`);
+  assert.match(await run(`document.getElementById('char-empty-status').innerText`), /Found Path of Building in D:\\Games\\PoB2\. Waiting/);
+  await run(`fake.waiting('Path of Building is signed in. Now choose your character there and press Items and Skills.')`);
+  assert.match(await run(`document.getElementById('char-empty-status').innerText`), /signed in/);
+  await shot('character-waiting');
+  console.log('ok: before an import, it says where it found Path of Building and what to press next');
   await run(`document.querySelector('[data-tab=market]').click()`);
   await shot('market-offline');
   await run(`fake.online(); document.querySelector('#market-out button').click()`);

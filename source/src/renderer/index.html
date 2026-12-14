@@ -26,10 +26,11 @@
         <div id="char-empty" class="char-empty" hidden>
           <h2>Your character, from Path of Building</h2>
           <ol>
-            <li>Open Path of Building (PoE2) and go to Import/Export Build.</li>
-            <li>Sign in to your Path of Exile account there, and import your character.</li>
+            <li>Open Path of Building (PoE2). If it shows a list of builds, press <b>New</b>.</li>
+            <li>Press <b>Import/Export Build</b> at the top left, then <b>Authorize with Path of Exile</b>, and sign in on the page that opens.</li>
+            <li>Back in Path of Building, choose your character and press <b>Items and Skills</b>.</li>
           </ol>
-          <p>Toolbelt picks it up within a few seconds. It shows your weapons, defences and each skill's damage as Path of Building works them out, and where the build is lacking. It never sees your login: Path of Building does the import.</p>
+          <p>Toolbelt picks it up within a few seconds, with no need to save the build. It shows your weapons, defences and each skill's damage as Path of Building works them out, and where the build is lacking. It never sees your login: Path of Building does the import.</p>
           <p id="char-empty-status" class="note" role="status"></p>
           <div class="char-buttons">
             <button type="button" id="char-empty-open" class="primary">Open Path of Building</button>
@@ -83,6 +84,7 @@
         </div>
         <form id="char-path-form" class="lev-path char-path">
           <input id="char-path" spellcheck="false" placeholder="Path of Building (PoE2) folder (blank finds it)" aria-label="Path of Building (PoE2) folder">
+          <button type="button" id="char-find-pob" title="Pick Path of Building-PoE2.exe">Find it</button>
           <button>Use this</button>
         </form>
       </div></section>
