@@ -230,7 +230,7 @@ modPool('tablets', [[tabletSection, tabletMods]], [
 
 // Gear
 const SLOTS = {
-  boots: ['Boots'], gloves: ['Gloves'], helmets: ['Helmet'], body: ['Body Armour'], shields: ['Shield'], bucklers: ['Buckler'],
+  boots: ['Boots'], gloves: ['Gloves'], helmets: ['Helmet'], body: ['Body Armour'], shields: ['Shield', 'TowerShield', 'Targe', 'CrestShield'], bucklers: ['Buckler'],
   foci: ['Focus'], belts: ['Belt'], rings: ['Ring'], amulets: ['Amulet'], quivers: ['Quiver'], bows: ['Bow'], crossbows: ['Crossbow'],
   wands: ['Wand'], staves: ['Staff'], sceptres: ['Sceptre'],
   'one-handed': ['One Hand Sword', 'One Hand Axe', 'One Hand Mace', 'Claw', 'Dagger', 'Spear', 'Flail'],

@@ -1,6 +1,6 @@
 // Rebuilds static/trade-data.json: the PoE2 trade site's stat ids, plus base types, bulk trade tags and every unique with its base and art.
 // Source: Exiled Exchange 2 by Kvan7, a fork of Awakened PoE Trade (MIT licence, kept in static/trade-data-LICENSE.txt).
-// The unique list comes from the PoE 2 trade site, with art from Exiled Exchange 2.
+// The unique list comes from the PoE 2 trade site, with art from Exiled Exchange 2. So do bases Exiled Exchange 2 doesn't have yet.
 // Usage: npm run update-data [-- <commit or branch>]. Run it after a new league, then run npm test.
 import fs from 'node:fs';
 
@@ -46,24 +46,37 @@ for (const i of items) {
  * new league's uniques on launch day, while Exiled Exchange 2 can take days. Exiled Exchange 2 still gives the art: by
  * name, or for a unique it calls something else, the picture left over on the same base if it's named after it.
  */
-async function tradeSiteUniques() {
+async function tradeSite() {
   const res = await fetch('https://www.pathofexile.com/api/trade2/data/items', {
     headers: { 'User-Agent': 'ExileToolbelt2-data/1.0 (+https://github.com/Physii/exile-toolbelt-2)' },
   });
   if (!res.ok) throw new Error(`error ${res.status}`);
   const { result } = await res.json();
   // INCOMPLETE stands in for a unique the trade site doesn't name yet, which can't be searched for.
-  return result.flatMap((c) => c.entries).filter((e) => e.flags?.unique && e.name && e.type && e.name !== 'INCOMPLETE')
+  const uniques = result.flatMap((c) => c.entries).filter((e) => e.flags?.unique && e.name && e.type && e.name !== 'INCOMPLETE')
     .map((e) => [e.name, e.type]);
+  // Bases of gear, flasks, jewels and waystones. The list doesn't say their class.
+  const gear = result.filter((c) => GEAR.includes(c.id)).flatMap((c) => c.entries)
+    .filter((e) => e.type && !e.name && !e.flags?.unique).map((e) => e.type);
+  return { uniques, gear };
 }
+const GEAR = ['accessory', 'armour', 'flask', 'jewel', 'map', 'weapon'];
 /** Whether a picture's file is named after this unique, like Byrnabas.png, so it isn't another unique's picture. */
 const pictureOf = (name, icon) => decodeURIComponent(icon.split('/').pop() ?? '').replace(/\.png$/, '').toLowerCase()
   === name.replace(/[^a-z]/gi, '').toLowerCase();
 let listed;
+let newBases = 0;
 try {
-  listed = await tradeSiteUniques();
+  const site = await tradeSite();
+  listed = site.uniques;
+  // A base too new for Exiled Exchange 2 has no class here. Toolbelt takes it from the item's "Item Class:" line.
+  for (const type of site.gear) {
+    if (Object.hasOwn(bases, type)) continue;
+    bases[type] = '';
+    newBases++;
+  }
 } catch (err) {
-  console.warn(`The trade site's unique list didn't load (${err.message}), so uniques are Exiled Exchange 2's alone.`);
+  console.warn(`The trade site's item list didn't load (${err.message}), so uniques and bases are Exiled Exchange 2's alone.`);
 }
 const art = (name, base) => {
   const same = known.find(([n, b]) => n === name && b === base) ?? known.find(([n, , icon]) => n === name && icon);
@@ -82,4 +95,4 @@ for (const [name, base, icon] of listed ? listed.map(([n, b]) => [n, b, art(n, b
 const source = `Kvan7/Exiled-Exchange-2@${ref}${listed ? ' and the PoE 2 trade site' : ''}`;
 fs.writeFileSync('static/trade-data.json', JSON.stringify({ source, stats, bases, tags, uniques }));
 fs.writeFileSync('static/trade-data-LICENSE.txt', `static/trade-data.json is adapted from Exiled Exchange 2\nhttps://github.com/Kvan7/Exiled-Exchange-2\n\n${await get('LICENSE')}`);
-console.log(`${stats.length} stats, ${Object.keys(bases).length} bases, ${Object.keys(tags).length} bulk tags, ${Object.values(uniques).flat().length} uniques`);
+console.log(`${stats.length} stats, ${Object.keys(bases).length} bases (${newBases} from the trade site), ${Object.keys(tags).length} bulk tags, ${Object.values(uniques).flat().length} uniques`);

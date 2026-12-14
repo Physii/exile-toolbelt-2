@@ -79,7 +79,7 @@ test('every builder has its data, and each option can be picked', () => {
     if (target.pool) assert.ok(data.pools[target.pool], target.id);
     assert.equal(new Set(target.filters.map((f) => f.id)).size, target.filters.length, target.id);
   }
-  assert.match(data.source, /^repoe-fork\/repoe PoE 2 0\.\d+/);
+  assert.match(data.source, /^repoe-fork\/repoe PoE 2 \d+\.\d+/);
   const boots = data.pools.boots.options.find((o) => o.key === '#% increased Movement Speed')!;
   assert.deepEqual(boots.tiers, [[35, 35], [30, 30], [25, 25], [20, 20], [15, 15], [10, 10]]);
   assert.ok(data.pools.waystones.options.length >= 25);

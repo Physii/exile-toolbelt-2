@@ -13,6 +13,16 @@ const CATEGORY_IDS: Record<string, string> = {
   Warstaff: 'weapon.warstaff', Talisman: 'weapon.talisman', Wand: 'weapon.wand', Sceptre: 'weapon.sceptre', Staff: 'weapon.staff',
   Jewel: 'jewel', Flask: 'flask', Charm: 'flask.charm', Map: 'map.waystone', TowerAugment: 'map.tablet', Relic: 'sanctum.relic',
 };
+/** Item classes, as PoE 2 copies them, that aren't simply a category with an "s". */
+const CLASS_CATEGORIES: Record<string, string> = {
+  Foci: 'Focus', Quarterstaves: 'Warstaff', Staves: 'Staff', 'Life Flasks': 'Flask', 'Mana Flasks': 'Flask',
+  Waystones: 'Map', Tablet: 'TowerAugment',
+};
+/** The category for a base too new to be in the data, from the item's "Item Class:" line. */
+const classCategory = (itemClass: string): string | undefined => {
+  const name = CLASS_CATEGORIES[itemClass] ?? itemClass.replace(/s$/, '');
+  return Object.hasOwn(CATEGORY_IDS, name) ? name : undefined;
+};
 /** Their base decides what they are, so similar items must share it. */
 const BASE_MATTERS = ['Flask', 'Jewel', 'Charm', 'TowerAugment', 'Relic'];
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -215,7 +225,8 @@ export function searchBuilder(data: TradeData) {
       : item.rarity === 'Magic' || /Map/.test(item.itemClass)
         ? baseNames.find((b) => ` ${named} `.includes(` ${b} `)) : named;
     if (!base) return undefined;
-    const category: string | undefined = data.bases[base];
+    // Bases new in a patch come from the trade site's list without a class until Exiled Exchange 2 has them.
+    const category: string | undefined = data.bases[base] || classCategory(item.itemClass);
     const isMap = category === 'Map';
     const isUnique = item.rarity === 'Unique';
     const ofBase = { type: base };

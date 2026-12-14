@@ -130,6 +130,24 @@ test('charms, magic items and unidentified rares find their base', () => {
   assert.equal(find(wand, 'Unidentified').on, true);
 });
 
+test('magic items on bases new in 1.0 are searched like any other', () => {
+  // Physii's first 1.0 price check: no filters, only "Open trade site", because the base wasn't known.
+  const plate = build(text('Item Class: Body Armours', 'Rarity: Magic', 'Nautilus\' Colosseum Plate', '--------',
+    'Armour: 531 (augmented)', '--------', 'Requirements:', 'Level: 54', 'Str: 86', '--------', 'Item Level: 56', '--------',
+    '27% increased Armour', '+29 to maximum Life'))!;
+  assert.ok(plate, 'no search for Colosseum Plate');
+  const [similar] = plate.presets;
+  assert.equal(similar.category, 'armour.chest');
+  assert.deepEqual(shown(similar), [['27% increased Armour', true], ['+29 to maximum Life', true], ['Armour: 531', false]]);
+  // A base only the trade site lists yet has no class in the data, so it's taken from the item.
+  const classless = searchBuilder({ ...data, bases: { ...data.bases, 'Winged Dagger': '' } });
+  const dagger = classless(text('Item Class: Daggers', 'Rarity: Magic', 'Heavy Winged Dagger', '--------', 'Item Level: 70', '--------',
+    '40% increased Physical Damage'))!;
+  assert.ok(dagger, 'no search for Winged Dagger');
+  assert.equal(dagger.presets[0].category, 'weapon.dagger');
+  assert.deepEqual(dagger.presets[1].type, 'Winged Dagger');
+});
+
 test('uncut gems and currency are bulk trades', () => {
   assert.equal(build(items.uncutGem)!.bulk, 'uncut-skill-gem-19');
   assert.equal(build(text('Item Class: Stackable Currency', 'Rarity: Currency', 'Exalted Orb', '--------', 'Stack Size: 3/20'))!.bulk, 'exalted');
