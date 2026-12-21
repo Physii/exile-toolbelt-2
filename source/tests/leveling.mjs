@@ -45,6 +45,8 @@ let failed = false;
 try {
   const panel = await connect('#panel');
   const strip = await connect('#strip');
+  // The tabs answer clicks once the panel has started, which shows the first tab.
+  await until(() => panel.run(`!!document.querySelector('nav button[aria-selected=true]')`), 'the panel to start');
   await panel.run(`document.querySelector('[data-tab=leveling]').click()`);
   const text = (id) => panel.run(`document.getElementById('${id}').innerText`);
   await until(async () => (await text('lev-here')).includes('Clearfell Encampment'), 'the town to show');

@@ -23,6 +23,7 @@
     </header>
     <main>
       <section id="character"><div class="pad scroll char-page">
+        <div id="char-sync" class="char-sync" role="status" hidden></div>
         <div id="char-empty" class="char-empty" hidden>
           <h2>Your character, from Path of Building</h2>
           <ol>
@@ -42,6 +43,8 @@
             <div><h2 id="char-name"></h2><p id="char-class" class="note"></p></div>
             <div class="doll-head">
               <h3>Equipment</h3>
+              <button type="button" id="char-find-upgrades" title="Works out every tier and open affix on your gear with Path of Building">Find upgrades</button>
+              <label class="note bench-cap"><input type="checkbox" id="char-cap"> Only tiers your items' level can roll</label>
               <div id="char-sets" class="switch" role="group" aria-label="Weapon set" hidden>
                 <button type="button" data-set="1" title="First weapon set">I</button>
                 <button type="button" data-set="2" title="Second weapon set">II</button>
@@ -53,33 +56,35 @@
                 <div id="char-flasks" class="doll-flasks"></div>
               </div>
               <div id="char-compare" class="compare" aria-live="polite"></div>
+              <div id="char-bench" class="compare bench" hidden></div>
             </div>
+            <div id="char-upgrades" class="upgrades" aria-live="polite" hidden></div>
             <div id="item-tip" class="item-tip" role="tooltip" hidden></div>
             <div id="char-skill-box" class="char-skill">
               <label for="char-skill" class="note">Main skill</label>
               <select id="char-skill"></select>
               <p class="char-dps"><span id="char-dps"></span> <span id="char-dps-kind" class="note"></span></p>
-              <p id="char-facts"></p>
+              <table id="char-offence" class="char-table"></table>
               <p id="char-gems"></p>
               <p class="note">Path of Building's numbers against its default enemy, which are close to the skill's tooltip in game.</p>
             </div>
             <p id="char-no-damage" class="note" hidden>Path of Building can't work out damage for any of this character's skills.</p>
           </div>
           <div class="char-side">
-            <h3>Where it's lacking</h3>
-            <ul id="char-tips" class="char-tips"></ul>
             <h3>Defences</h3>
             <table id="char-defences" class="char-table"></table>
             <h3>Resistances</h3>
             <table id="char-resists" class="char-table"></table>
             <p id="char-attributes" class="note"></p>
+            <button type="button" id="char-tips-toggle" class="tips-toggle" aria-expanded="false" aria-controls="char-tips">Suggestions</button>
+            <ul id="char-tips" class="char-tips" hidden></ul>
             <h3>From Path of Building</h3>
             <p id="char-status" class="note" role="status"></p>
             <div class="char-buttons">
               <button type="button" id="char-refresh">Work it out again</button>
               <button type="button" id="char-open-pob" class="plain">Open Path of Building</button>
             </div>
-            <p class="note">After you change gear, import the character in Path of Building again, and this updates by itself.</p>
+            <p class="note">Your level comes from the game by itself. After you change gear, gems or passives, import the character in Path of Building again and this updates within a second.</p>
           </div>
         </div>
         <form id="char-path-form" class="lev-path char-path">

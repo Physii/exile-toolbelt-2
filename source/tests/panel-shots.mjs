@@ -14,6 +14,28 @@ const { judge } = await import(`file://${path.resolve('dist/test-compare.mjs').r
 const [ringAnswer, , bowAnswer] = JSON.parse(fs.readFileSync('tests/fixtures/pob-compare.json', 'utf8'));
 const ringCompared = { ...judge(ringAnswer, 'Twister'), at: Date.now() - 60_000 };
 const bowCompared = { ...judge(bowAnswer, 'Twister'), at: Date.now() };
+// Gloves as Path of Building's "mods" request reads them: their mods' tiers and rolls, and what else the base can roll.
+const tiers = (id, top, ...rows) => rows.map(([level, line], i) => ({ id: `${id}${top - i}`, level, lines: [line] }));
+const glovesMods = {
+  slot: 'Gloves', item: { name: 'Brimstone Grip, Gauze Wraps', base: 'Gauze Wraps', rarity: 'RARE', ilvl: 68, limit: 3 },
+  mods: [
+    { id: 'AddedPhysicalDamage5', kind: 'explicit', type: 'Prefix', lines: ['Adds 6 to 11 Physical Damage to Attacks'], editable: true, roll: 0.45, tier: 4, family: 'phys' },
+    { id: 'IncreasedLife6', kind: 'explicit', type: 'Prefix', lines: ['+72 to maximum Life'], editable: true, roll: 0.6, tier: 3, family: 'life' },
+    { id: 'IncreasedAttackSpeed3', kind: 'explicit', type: 'Suffix', lines: ['9% increased Attack Speed'], editable: true, roll: 0.5, tier: 2, family: 'speed' },
+    { id: 'FireResist4', kind: 'fractured', type: 'Suffix', lines: ['+28% to Fire Resistance'], editable: true, roll: 0.6, tier: 3, family: 'fire' },
+  ],
+  other: [],
+  families: [
+    { key: 'phys', type: 'Prefix', group: 'PhysicalDamage', onItem: true, tiers: tiers('AddedPhysicalDamage', 8, [75, 'Adds (11-15) to (19-24) Physical Damage to Attacks'], [65, 'Adds (9-12) to (16-20) Physical Damage to Attacks'], [54, 'Adds (7-9) to (13-16) Physical Damage to Attacks'], [46, 'Adds (5-7) to (9-13) Physical Damage to Attacks'], [33, 'Adds (4-6) to (7-10) Physical Damage to Attacks']) },
+    { key: 'life', type: 'Prefix', group: 'IncreasedLife', onItem: true, tiers: tiers('IncreasedLife', 8, [65, '+(100-119) to maximum Life'], [54, '+(85-99) to maximum Life'], [46, '+(65-84) to maximum Life'], [33, '+(50-64) to maximum Life']) },
+    { key: 'speed', type: 'Suffix', group: 'IncreasedAttackSpeed', onItem: true, tiers: tiers('IncreasedAttackSpeed', 4, [60, '(11-13)% increased Attack Speed'], [45, '(8-10)% increased Attack Speed'], [22, '(5-7)% increased Attack Speed']) },
+    { key: 'fire', type: 'Suffix', group: 'FireResistance', onItem: true, tiers: tiers('FireResist', 6, [71, '+(36-40)% to Fire Resistance'], [60, '+(31-35)% to Fire Resistance'], [49, '+(26-30)% to Fire Resistance']) },
+    { key: 'cold', type: 'Prefix', group: 'ColdDamage', tiers: tiers('AddedColdDamage', 9, [75, 'Adds (21-24) to (32-37) Cold damage to Attacks'], [65, 'Adds (16-20) to (25-31) Cold damage to Attacks']) },
+    { key: 'acc', type: 'Prefix', group: 'IncreasedAccuracy', tiers: tiers('IncreasedAccuracy', 9, [76, '+(451-550) to Accuracy Rating'], [67, '+(347-450) to Accuracy Rating']) },
+    { key: 'crit', type: 'Suffix', group: 'CriticalStrikeMultiplier', tiers: tiers('CriticalMultiplier', 5, [59, '(25-29)% increased Critical Damage Bonus'], [44, '(20-24)% increased Critical Damage Bonus']) },
+    { key: 'cold-res', type: 'Suffix', group: 'ColdResistance', tiers: tiers('ColdResist', 6, [71, '+(36-40)% to Cold Resistance'], [60, '+(31-35)% to Cold Resistance']) },
+  ],
+};
 
 async function main() {
   const regexData = fs.readFileSync('dist/regex-data.json', 'utf8');
@@ -80,7 +102,25 @@ async function main() {
       getPriceAlerts: async () => [{ name: 'Mirror Shard', from: 5600, to: 6349, at: ago(4), divine: 122 }], onPriceAlerts: () => {}, saveSettings: async (patch) => { Object.assign(settings, patch); return { settings, failedHotkeys: [] }; },
       getCharacter: async () => character, onCharacter: (f) => { on.character = f; }, refreshCharacter: nothing, openPob: nothing,
       findCharacter: async () => character, choosePob: nothing,
-      compareItem: async () => (${JSON.stringify(bowCompared)}), getCompared: async () => undefined, onCompared: (f) => { on.compared = f; },
+      compareItem: async () => (${JSON.stringify(bowCompared)}),
+      characterMods: async () => (${JSON.stringify(glovesMods)}),
+      // Made-up numbers that change with each mod, so the pictures show the workbench filled in.
+      characterTry: async (slot, edits) => {
+        const before = { Damage: 4200, TotalEHP: 9100, Life: 2310, FireResist: 75, ColdResist: 61, LightningResist: 75, ChaosResist: 3 };
+        const worth = { AddedPhysicalDamage: [380, 0, 0], IncreasedLife: [0, 260, 72], IncreasedAttackSpeed: [410, 0, 0], FireResist: [0, 300, 0],
+          AddedColdDamage: [520, 0, 0], IncreasedAccuracy: [140, 0, 0], CriticalMultiplier: [260, 0, 0], ColdResist: [0, 520, 0] };
+        const value = (id, roll) => { const [d, e, l] = worth[id.replace(/\\d+$/, '')] ?? [0, 0, 0]; const tier = Number(/\\d+$/.exec(id)[0]); const k = (0.6 + tier / 10) * (0.8 + roll * 0.4); return [d * k, e * k, l * k]; };
+        const mods = ${JSON.stringify(glovesMods.mods)};
+        return { before, results: edits.map((e) => {
+          const r = { ...before };
+          const shift = ([d, eh, l], sign) => { r.Damage += sign * d; r.TotalEHP += sign * eh; r.Life += sign * l; };
+          for (const i of e.remove ?? []) shift(value(mods[i].id, mods[i].roll ?? 0.5), -1);
+          for (const s of e.set ?? []) { shift(value(mods[s.i].id, mods[s.i].roll ?? 0.5), -1); shift(value(s.id, s.roll), 1); }
+          for (const a of e.add ?? []) shift(value(a.id, a.roll), 1);
+          if ((e.add ?? []).some((a) => a.id.startsWith('ColdResist'))) r.ColdResist = Math.min(75, r.ColdResist + 33);
+          return r;
+        }) };
+      }, getCompared: async () => undefined, onCompared: (f) => { on.compared = f; },
     });
     contextBridge.exposeInMainWorld('fake', { online: () => { online = true; }, tools: (s) => on.tools(s), compared: (c) => on.compared(c),
       noCharacter: () => { character = { working: false, problem: "Couldn't find Path of Building (PoE2). Install it, or if you have it, open it or press Find it below." }; on.character(character); },
@@ -125,12 +165,42 @@ async function main() {
   await run(`document.querySelector('#char-sets [data-set="2"]').click()`);
   assert.deepEqual((await slots()).filter((s) => /^(Weapon|Offhand)/.test(s)), ['Weapon2:446 DPS', 'Offhand2:143 Spirit']);
   console.log("ok: hovering shows the item like the game's tooltip, and the second weapon set has its own slots");
+  await run(`document.querySelector('#char-sets [data-set="1"]').click()`);
+
+  // The game's log says the character has levelled up since the import.
+  assert.match(await run(`document.getElementById('char-sync').innerText`), /Gear, gems and passives are from level \d+\. You're level 81 in game/);
+  // Suggestions wait behind a button, and the main skill's numbers are a table.
+  assert.equal(await run(`document.getElementById('char-tips').hidden`), true);
+  assert.match(await run(`document.getElementById('char-offence').innerText`), /Critical hit chance/);
+  // Clicking an item opens it in the workbench, with what each mod gives.
+  await run(`document.querySelector('#char-doll [data-slot=Gloves]').click()`);
+  await sleep(300);
+  const bench = await run(`document.getElementById('char-bench').innerText`);
+  for (const words of ['Brimstone Grip', 'item level 68', '2 of 3 prefixes, 2 of 3 suffixes', 'T4 of 5', 'Gives +', 'Highest roll +']) assert.ok(bench.includes(words), `${words} in: ${bench}`);
+  await shot('character-workbench');
+  // Taking off a mod and adding another works the item out with both changes.
+  await run(`document.querySelectorAll('#char-bench .bench-mod .bench-line button')[1].click()`);
+  await run(`(() => { const s = document.querySelector('#char-bench .bench-add select'); s.value = s.options[1].value; s.dispatchEvent(new Event('change')); })()`);
+  await sleep(500);
+  assert.match(await run(`document.querySelector('#char-bench .bench-result').innerText`), /With your changes[\s\S]*DPS/);
+  await shot('character-workbench-changed');
+  // The upgrade finder, by DPS.
+  await run(`document.getElementById('char-find-upgrades').click()`);
+  await sleep(800);
+  const upgrades = await run(`[...document.querySelectorAll('#char-upgrades tbody tr')].map((r) => r.innerText)`);
+  assert.ok(upgrades.length > 3, upgrades.join(' / '));
+  await run(`document.getElementById('char-upgrades').scrollIntoView()`);
+  await shot('character-upgrades');
+  console.log(`ok: the workbench shows what each mod gives and tries changes; the finder ranks ${upgrades.length} upgrades`);
+  await run(`document.querySelector('#char-upgrades .upgrades-head .plain').click()`);
+  await run(`document.querySelector('#char-bench .compare-title .plain').click()`);
+  await run(`document.querySelector('#character .scroll').scrollTop = 0`);
 
   // A compared item lights up the slots it fits.
   await run(`fake.compared(${JSON.stringify(ringCompared)})`);
   await sleep(100);
   assert.equal(await run(`document.querySelector('#char-doll .best')?.dataset.slot`), 'Ring2');
-  assert.equal(await run(`document.querySelector('[data-slot=Ring]').className`), 'slot r-rare v-mixed');
+  assert.equal(await run(`document.querySelector('[data-slot=Ring]').className`), 'slot r-rare v-mixed pickable');
   const box = await run(`document.getElementById('char-compare').innerText`);
   for (const words of ['Test Loop', 'Trade-off against your right ring', 'Replacing Brimstone Grip', '−38% Twister damage', '+17% effective health']) {
     assert.ok(box.includes(words), words);

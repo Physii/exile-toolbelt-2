@@ -9,6 +9,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { damageOf, mainSkill, makeSheet, readGear, type CharacterSheet, type CharacterState, type PobResult } from '../shared/character.ts';
 import { judge, type Comparison, type PobCompare } from '../shared/compare.ts';
+import { affixRefs, type Edit, type ItemMods, type Playing, type Tried } from '../shared/workbench.ts';
 
 const RESPONSE = 'poe_api_response.json';
 const EXE = 'Path of Building-PoE2.exe';
@@ -66,8 +67,12 @@ export function createCharacter(options: {
   responseFile?: string;
   /** Tests can say where PoB is, instead of looking. */
   findPob?: () => Promise<string | undefined>;
+  /** The character being played, from the game's log. */
+  playing?: () => Playing | undefined;
 }) {
   const savedChar = path.join(options.dataDir, 'character.json');
+  /** What PoB works out: the saved character at the level the game's log says it is now. */
+  const runChar = path.join(options.dataDir, 'character-run.json');
   const savedSheet = path.join(options.dataDir, 'character-sheet.json');
   let state: CharacterState = { working: false };
   try {
@@ -77,6 +82,8 @@ export function createCharacter(options: {
     if (char?.equipment) state.sheet.gear = readGear(char.equipment);
   } catch { /* nothing imported yet */ }
   let watching: string | undefined;
+  /** The character and level last worked out because the game's log said so. */
+  let levelTried = '';
   let lastText = '';
   let again = false;
 
@@ -85,6 +92,15 @@ export function createCharacter(options: {
     options.send(state);
   };
   const responseFile = () => options.responseFile ?? (state.pobDir ? path.join(state.pobDir, RESPONSE) : undefined);
+
+  /** The level to work the character out at: the game's, when it has levelled up since the import. */
+  const levelNow = (char: any) => {
+    const playing = options.playing?.();
+    return playing && playing.name === char?.name && playing.level > (char?.level ?? 0) ? playing.level : char?.level;
+  };
+  async function writeRunChar(char: any) {
+    await fs.promises.writeFile(runChar, JSON.stringify({ character: { ...char, level: levelNow(char) } }));
+  }
 
   /** Runs PoB on the saved character. A request while it's running runs once more after it. */
   async function calculate() {
@@ -98,10 +114,12 @@ export function createCharacter(options: {
       return; // nothing imported yet
     }
     publish({ working: true, problem: undefined });
+    const importedLevel = char?.level;
+    await writeRunChar(char);
     const resultFile = path.join(options.dataDir, 'pob-result.json');
     await fs.promises.rm(resultFile, { force: true });
     const problem = await new Promise<string | undefined>((done) => {
-      const child = spawn(path.join(luaDir(), 'luajit.exe'), [path.join(luaDir(), 'character.lua'), savedChar, resultFile], {
+      const child = spawn(path.join(luaDir(), 'luajit.exe'), [path.join(luaDir(), 'character.lua'), runChar, resultFile], {
         cwd: dir, stdio: 'ignore', windowsHide: true, timeout: 90_000,
         env: { ...process.env, PATH: `${dir};${process.env.PATH ?? ''}`, TOOLBELT_POB_USER: path.join(options.dataDir, 'pob') },
       });
@@ -124,7 +142,7 @@ export function createCharacter(options: {
       // If GGG's character data changes shape, say so rather than stay on "Working it out" for good.
       try {
         const importedAt = (await fs.promises.stat(savedChar)).mtimeMs;
-        const sheet = makeSheet(char, result, importedAt, Date.now());
+        const sheet = makeSheet(char, result, importedAt, Date.now(), importedLevel);
         await fs.promises.writeFile(savedSheet, JSON.stringify(sheet)).catch((err) => console.error(err));
         stopComparing(); // it has the old character loaded
         publish({ working: false, sheet });
@@ -153,7 +171,7 @@ export function createCharacter(options: {
   }
 
   function startComparing(dir: string): Server {
-    const child = spawn(path.join(luaDir(), 'luajit.exe'), [path.join(luaDir(), 'character.lua'), savedChar, '-', 'serve'], {
+    const child = spawn(path.join(luaDir(), 'luajit.exe'), [path.join(luaDir(), 'character.lua'), runChar, '-', 'serve'], {
       cwd: dir, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true,
       env: { ...process.env, PATH: `${dir};${process.env.PATH ?? ''}`, TOOLBELT_POB_USER: path.join(options.dataDir, 'pob') },
     });
@@ -184,14 +202,22 @@ export function createCharacter(options: {
     return s;
   }
 
-  /** How the item would change the character in each slot it fits. */
-  async function compare(text: string): Promise<Comparison> {
-    const none = (error: string): Comparison => ({ item: { name: '', rarity: '' }, slots: [], error });
+  const currentSkill = (sheet: CharacterSheet) =>
+    mainSkill(sheet.skills.filter((s) => damageOf(s) > 0), options.mainSkills()[sheet.character.name]);
+
+  /**
+   * Sends one request to PoB, loaded with the character, with the main skill's group and part. Answers { error } when
+   * there's no character, PoB can't load it, or it takes longer than `ms`.
+   */
+  async function request<T extends { error?: string }>(payload: Record<string, unknown>, ms: number, slow: string): Promise<T> {
     const sheet = state.sheet;
     const dir = state.pobDir;
-    if (!dir || !sheet) return none('Import your character in Path of Building to compare items with your gear.');
-    if (!fs.existsSync(savedChar)) return none('Import your character in Path of Building again to compare items.');
-    const skill = mainSkill(sheet.skills.filter((s) => damageOf(s) > 0), options.mainSkills()[sheet.character.name]);
+    if (!dir || !sheet) return { error: 'Import your character in Path of Building first.' } as T;
+    if (!fs.existsSync(savedChar)) return { error: 'Import your character in Path of Building again.' } as T;
+    if (!fs.existsSync(runChar)) {
+      try { await writeRunChar(JSON.parse(await fs.promises.readFile(savedChar, 'utf8')).character); } catch { /* reported by PoB */ }
+    }
+    const skill = currentSkill(sheet);
     clearTimeout(idleTimer);
     idleTimer = setTimeout(stopComparing, COMPARE_IDLE);
     server ??= startComparing(dir);
@@ -199,15 +225,48 @@ export function createCharacter(options: {
     const problem = await s.ready;
     if (problem) {
       stopComparing();
-      return none(problem);
+      return { error: problem } as T;
     }
     const id = ++requestId;
-    const answer = await new Promise<PobCompare>((done) => {
-      const timer = setTimeout(() => { s.waiting.delete(id); done({ error: 'Path of Building took too long to compare this item.' }); }, 20_000);
-      s.waiting.set(id, (r) => { clearTimeout(timer); done(r); });
-      s.child.stdin!.write(`${JSON.stringify({ id, text, group: skill?.group, part: skill?.part })}\n`);
+    return new Promise<T>((done) => {
+      const timer = setTimeout(() => { s.waiting.delete(id); done({ error: slow } as T); }, ms);
+      s.waiting.set(id, (r) => { clearTimeout(timer); done(r as T); });
+      s.child.stdin!.write(`${JSON.stringify({ ...payload, id, group: skill?.group, part: skill?.part })}\n`);
     });
-    return judge(answer, skill?.name);
+  }
+
+  /** How the item would change the character in each slot it fits. */
+  async function compare(text: string): Promise<Comparison> {
+    const answer = await request<PobCompare>({ text }, 20_000, 'Path of Building took too long to compare this item.');
+    return judge(answer, state.sheet && currentSkill(state.sheet)?.name);
+  }
+
+  /** The mods of the item in a slot, as GGG's data names them, for PoB to find in its own mod data. */
+  async function affixesIn(slot: string) {
+    const char = JSON.parse(await fs.promises.readFile(savedChar, 'utf8')).character;
+    const item = (char?.equipment ?? []).find((e: any) => e.inventoryId === slot);
+    return item ? affixRefs(item) : undefined;
+  }
+
+  /** The item in a slot: its mods with their tier and roll, and the mods its base can roll. */
+  async function itemMods(slot: string): Promise<ItemMods | { error: string }> {
+    const mods = await affixesIn(slot).catch(() => undefined);
+    if (!mods) return { error: 'There\'s no item in that slot.' };
+    return request<ItemMods>({ kind: 'mods', slot, mods }, 20_000, 'Path of Building took too long to read this item.');
+  }
+
+  /** The character's numbers with the item in a slot changed in each of these ways. */
+  async function tryItem(slot: string, edits: Edit[]): Promise<Tried> {
+    const mods = await affixesIn(slot).catch(() => undefined);
+    if (!mods) return { error: 'There\'s no item in that slot.' };
+    // PoB counts from 1.
+    const variants = edits.map((e) => ({
+      ...(e.remove?.length && { remove: e.remove.map((i) => i + 1) }),
+      ...(e.set?.length && { set: e.set.map((x) => ({ ...x, i: x.i + 1 })) }),
+      ...(e.add?.length && { add: e.add }),
+      ...(e.lines && { lines: true }),
+    }));
+    return request<Tried>({ kind: 'try', slot, mods, variants }, 20_000 + edits.length * 250, 'Path of Building took too long to work this out.');
   }
 
   /** Takes a new character from PoB's file, when there is one. Its other requests, such as the character list, are skipped. */
@@ -263,7 +322,7 @@ export function createCharacter(options: {
     }
     publish({ pobDir: dir, problem: undefined });
     watching = responseFile()!;
-    fs.watchFile(watching, { interval: 2000 }, () => void check());
+    fs.watchFile(watching, { interval: 500 }, () => void check());
     await check();
     // A new PoB version can change the numbers, so work the saved character out again.
     if (state.sheet && state.sheet.pob !== pobVersion(dir) && !state.working) await calculate();
@@ -286,9 +345,28 @@ export function createCharacter(options: {
     },
     refresh: () => calculate(),
     compare,
+    itemMods,
+    tryItem,
+    /** The game's log says the character levelled up: work it out again at the new level, once for each level. */
+    levelChanged() {
+      const sheet = state.sheet;
+      const playing = options.playing?.();
+      if (!sheet || !playing || playing.name !== sheet.character.name || playing.level <= (sheet.character.level ?? 0)) return;
+      const key = `${playing.name}|${playing.level}`;
+      if (key === levelTried) return;
+      levelTried = key;
+      void calculate();
+    },
     stop: stopComparing,
+    /** Opens Path of Building, or brings it to the front if it's open already. */
     async openPob() {
       if (!state.pobDir) throw new Error('Path of Building (PoE2) wasn\'t found.');
+      const listed = await output('tasklist.exe', ['/FI', `IMAGENAME eq ${EXE}`, '/NH', '/FO', 'CSV']);
+      const pid = /"[^"]+","(\d+)"/.exec(listed.includes(EXE) ? listed : '')?.[1];
+      if (pid) {
+        await output('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(New-Object -ComObject WScript.Shell).AppActivate(${pid}) | Out-Null`]);
+        return;
+      }
       const problem = await shell.openPath(path.join(state.pobDir, EXE));
       if (problem) throw new Error(`Windows couldn't open Path of Building. ${problem}`);
     },

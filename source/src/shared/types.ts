@@ -2,6 +2,7 @@ import type { AreaData, Leveling } from './client-log.ts';
 import type { PriceAlert } from './alerts.ts';
 import type { Checked } from './session.ts';
 import type { CharacterState } from './character.ts';
+import type { Edit, ItemMods, Tried } from './workbench.ts';
 import type { Comparison, Compared } from './compare.ts';
 import type { RegexData } from './regex.ts';
 
@@ -226,6 +227,10 @@ export interface Api {
   onCharacter(cb: (state: CharacterState) => void): void;
   /** Compares an item, as the game copies it, with the character's gear. */
   compareItem(text: string): Promise<Compared>;
+  /** The item in a slot with its mods' tiers and rolls, and what else its base can roll (src/shared/workbench.ts). */
+  characterMods(slot: string): Promise<ItemMods | { error: string }>;
+  /** The character's numbers with the item in a slot changed in each of these ways. */
+  characterTry(slot: string, edits: Edit[]): Promise<Tried>;
   /** The last item compared, from a price check or pasted on the Character tab. */
   getCompared(): Promise<Compared | undefined>;
   onCompared(cb: (c: Compared) => void): void;

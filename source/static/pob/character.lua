@@ -347,15 +347,19 @@ local function serve()
 		end
 	end
 
-	local function compare(req)
-		useSkill(req.group, req.part)
-		local raw = (req.text or ""):gsub("\r", "")
-		-- PoB 0.25 (PoE 2 1.0) makes items with new("Item"):Item(raw), and refuses the older new("Item", raw) at once.
+	-- PoB 0.25 (PoE 2 1.0) makes items with new("Item"):Item(raw), and refuses the older new("Item", raw) at once.
+	local function makeItem(raw)
 		local ok, item = pcall(new, "Item", raw)
 		if not ok then
 			if not tostring(item):find("Extra argument", 1, true) then error(item, 0) end
 			item = new("Item"):Item(raw)
 		end
+		return item
+	end
+
+	local function compare(req)
+		useSkill(req.group, req.part)
+		local item = makeItem((req.text or ""):gsub("\r", ""))
 		if not item.base then return { error = "Path of Building doesn't know this item." } end
 		local items = build.itemsTab
 		local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
@@ -401,10 +405,246 @@ local function serve()
 		return { item = { name = item.name, rarity = item.rarity, base = item.baseName }, slots = out }
 	end
 
+	-- ---- What-if: an equipped item with its mods changed ----
+	-- Mods are found by the ids GGG's character data gives them (the same ids as PoB's mod data), and their lines on
+	-- the item by wording. Tiers and what else can roll come from PoB's own mod data, so they match its numbers.
+
+	--- "+(85-99) to maximum Life" and "+92 to maximum Life" both become "# to maximum life".
+	local function keyOf(line)
+		return (line:gsub("%(%-?%d+%.?%d*%-%-?%d+%.?%d*%)", "#"):gsub("%d+%.?%d*", "#"):gsub("[%+%-]#", "#"):lower())
+	end
+
+	--- Where an item's line sits in its mod's range, from 0 (lowest roll) to 1 (highest), or nil for a fixed value.
+	local function rollOf(template, actual)
+		local ranges = { }
+		local t = template:gsub("%((%-?%d+%.?%d*)%-(%-?%d+%.?%d*)%)", function(a, b)
+			table.insert(ranges, { tonumber(a), tonumber(b) })
+			return "\1"
+		end)
+		local tokens = { }
+		local i = 1
+		while true do
+			local s1 = t:find("\1", i, true)
+			local s2, e2 = t:find("%d+%.?%d*", i)
+			if not s1 and not s2 then break end
+			if s1 and (not s2 or s1 < s2) then
+				table.insert(tokens, true)
+				i = s1 + 1
+			else
+				table.insert(tokens, false)
+				i = e2 + 1
+			end
+		end
+		local values = { }
+		for n in actual:gmatch("%d+%.?%d*") do table.insert(values, tonumber(n)) end
+		local sum, count, r = 0, 0, 0
+		for k, isRange in ipairs(tokens) do
+			if isRange then
+				r = r + 1
+				local a, b, v = ranges[r][1], ranges[r][2], values[k]
+				if v and a ~= b then
+					sum = sum + math.max(0, math.min(1, (v - a) / (b - a)))
+					count = count + 1
+				end
+			end
+		end
+		if count > 0 then return sum / count end
+	end
+
+	local POB_SLOT = {
+		Weapon = "Weapon 1", Offhand = "Weapon 2", Weapon2 = "Weapon 1 Swap", Offhand2 = "Weapon 2 Swap", Helm = "Helmet",
+		BodyArmour = "Body Armour", Gloves = "Gloves", Boots = "Boots", Amulet = "Amulet", Ring = "Ring 1", Ring2 = "Ring 2",
+		Belt = "Belt",
+	}
+
+	local function linesOf(mod)
+		local lines = { }
+		for _, line in ipairs(mod) do table.insert(lines, line) end
+		return lines
+	end
+
+	-- Each slot's item, its mods, and the families of mods its base can roll, worked out once.
+	local analysed = { }
+	local function analyse(slot, mods)
+		local cached = analysed[slot]
+		if cached then return cached end
+		local items = build.itemsTab
+		local pobSlot = items.slots[POB_SLOT[slot] or slot]
+		local item = pobSlot and items.items[pobSlot.selItemId]
+		if not item then error("There's no item in that slot.", 0) end
+		local affixes = item.affixes or { }
+
+		-- Families: the tiers of one mod that this base can roll, best (highest level) first.
+		local families, familyOf = { }, { }
+		for id, m in pairs(affixes) do
+			if (m.type == "Prefix" or m.type == "Suffix") and m[1] and item:GetModSpawnWeight(m) > 0 then
+				local key = m.type .. "|" .. (m.group or id) .. "|" .. keyOf(m[1]) .. "|" .. #m
+				local fam = familyOf[key]
+				if not fam then
+					fam = { key = key, type = m.type, group = m.group or id, tiers = { } }
+					familyOf[key] = fam
+					table.insert(families, fam)
+				end
+				table.insert(fam.tiers, { id = id, level = m.level or 1, lines = linesOf(m) })
+			end
+		end
+		for _, fam in ipairs(families) do
+			table.sort(fam.tiers, function(a, b) return a.level > b.level or (a.level == b.level and a.id < b.id) end)
+		end
+		table.sort(families, function(a, b) return a.key < b.key end)
+
+		-- The item's own mods, matched to its lines.
+		local used = { }
+		local out = { }
+		local groups = { }
+		for i, ref in ipairs(mods or { }) do
+			local m = affixes[ref.id]
+			local entry = { id = ref.id, kind = ref.kind, lines = { } }
+			if m and m[1] then
+				entry.type = m.type
+				groups[m.group or ref.id] = true
+				local matched, rolls = { }, { }
+				for _, template in ipairs(m) do
+					local key = keyOf(template)
+					for j, line in ipairs(item.explicitModLines) do
+						if not used[j] and keyOf(line.line) == key then
+							used[j] = true
+							table.insert(matched, line.line)
+							local r = rollOf(template, line.line)
+							if r then table.insert(rolls, r) end
+							break
+						end
+					end
+				end
+				if #matched == #m then
+					entry.lines = matched
+					entry.editable = true
+					local sum = 0
+					for _, r in ipairs(rolls) do sum = sum + r end
+					entry.roll = #rolls > 0 and sum / #rolls or nil
+					local fam = familyOf[(m.type) .. "|" .. (m.group or ref.id) .. "|" .. keyOf(m[1]) .. "|" .. #m]
+					if fam then
+						entry.family = fam.key
+						for t, tier in ipairs(fam.tiers) do
+							if tier.id == ref.id then entry.tier = t end
+						end
+					end
+				else
+					-- Give back the lines matched so far, so another mod can have them.
+					for j, line in ipairs(item.explicitModLines) do
+						for _, text in ipairs(matched) do
+							if line.line == text then used[j] = nil end
+						end
+					end
+				end
+			end
+			table.insert(out, entry)
+		end
+		-- Lines no known mod accounts for, such as a unique's or an essence's.
+		local other = { }
+		for j, line in ipairs(item.explicitModLines) do
+			if not used[j] then table.insert(other, line.line) end
+		end
+
+		local limit = item.rarity == "RARE" and 3 or item.rarity == "MAGIC" and 1 or 0
+		cached = {
+			item = item, mods = out, other = other, families = families, familyOf = familyOf, groups = groups, slot = pobSlot.slotName,
+			limit = limit,
+		}
+		analysed[slot] = cached
+		return cached
+	end
+
+	-- { kind = "mods", slot, mods = [{ id, kind }] }: the item's mods with their tier and roll, and what else can roll.
+	local function describe(req)
+		local info = analyse(req.slot, req.mods)
+		local families = { }
+		for _, fam in ipairs(info.families) do
+			local onItem = info.groups[fam.group]
+			local needed = false
+			for _, m in ipairs(info.mods) do
+				if m.family == fam.key then needed = true end
+			end
+			if needed or not onItem then
+				table.insert(families, { key = fam.key, type = fam.type, group = fam.group, onItem = onItem or nil, tiers = fam.tiers })
+			end
+		end
+		local item = info.item
+		return {
+			slot = req.slot,
+			item = { name = item.name, base = item.baseName, rarity = item.rarity, ilvl = item.itemLevel, limit = info.limit },
+			mods = info.mods, other = info.other, families = families,
+		}
+	end
+
+	--- The item with one set of changes: { remove = [mod index], set = [{ i, id, roll }], add = [{ id, roll }] }.
+	local function variant(info, v)
+		local item = makeItem(info.item:BuildRaw())
+		local drop = { }
+		local function dropMod(i)
+			local m = info.mods[i]
+			if not (m and m.editable) then error("That mod can't be changed.", 0) end
+			for _, text in ipairs(m.lines) do drop[text] = (drop[text] or 0) + 1 end
+		end
+		for _, i in ipairs(v.remove or { }) do dropMod(i) end
+		for _, s in ipairs(v.set or { }) do dropMod(s.i) end
+		local kept = { }
+		for _, line in ipairs(item.explicitModLines) do
+			if (drop[line.line] or 0) > 0 then
+				drop[line.line] = drop[line.line] - 1
+			else
+				table.insert(kept, line)
+			end
+		end
+		local function addMod(id, roll, fractured)
+			local m = item.affixes and item.affixes[id]
+			if not m then error("Path of Building doesn't know the mod " .. tostring(id) .. ".", 0) end
+			for _, line in ipairs(m) do
+				local modLine = { line = itemLib.applyRange(line, roll or 0.5), modTags = m.modTags or { }, fractured = fractured }
+				modLine[m.type:lower()] = true
+				table.insert(kept, modLine)
+			end
+		end
+		for _, s in ipairs(v.set or { }) do addMod(s.id, s.roll, info.mods[s.i].kind == "fractured" or nil) end
+		for _, a in ipairs(v.add or { }) do addMod(a.id, a.roll) end
+		item.explicitModLines = kept
+		item:BuildAndParseRaw()
+		return item
+	end
+
+	local function pick(o)
+		local t = { }
+		for _, key in ipairs(KEYS) do t[key] = num(o[key]) end
+		t.Damage = damage(o)
+		return t
+	end
+
+	-- { kind = "try", slot, mods, group, part, variants = [...] }: the character's numbers with each changed item.
+	local function try(req)
+		useSkill(req.group, req.part)
+		local info = analyse(req.slot, req.mods)
+		local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
+		local results = { }
+		for i, v in ipairs(req.variants or { }) do
+			local ok, res = pcall(function()
+				local item = variant(info, v)
+				local t = pick(calcFunc({ repSlotName = info.slot, repItem = item }))
+				if v.lines then
+					t.lines = { }
+					for _, line in ipairs(item.explicitModLines) do table.insert(t.lines, line.line) end
+				end
+				return t
+			end)
+			results[i] = ok and res or { error = tostring(res) }
+		end
+		return { before = pick(calcBase), results = results }
+	end
+
+	local HANDLERS = { mods = describe, try = try }
 	for line in io.lines() do
 		local req = dkjson.decode(line)
 		if type(req) == "table" then
-			local ok, result = pcall(compare, req)
+			local ok, result = pcall(HANDLERS[req.kind] or compare, req)
 			if not ok then result = { error = tostring(result) } end
 			result.id = req.id
 			answer(result)

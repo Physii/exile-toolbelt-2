@@ -1,6 +1,8 @@
 // The Character tab: the character last imported in Path of Building (PoE2), with PoB's numbers (src/main/character.ts).
 import { damageOf, gearCaption, mainSkill, slotName, tips, type CharacterSheet, type CharacterState, type GearItem, type PobSkill } from '../shared/character.ts';
 import { VERDICTS, type Compared } from '../shared/compare.ts';
+import { freshness, type Playing } from '../shared/workbench.ts';
+import { createBench } from './bench.ts';
 import { compareDetails } from './compare.ts';
 import { $, api, el, errorText, format, icon } from './dom.ts';
 
@@ -9,17 +11,23 @@ const whole = (v?: number) => (v === undefined ? '–' : Math.round(v).toLocaleS
 const pct = (v?: number) => (v === undefined ? '–' : `${format(v)}%`);
 const when = (ms: number) => new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-function skillFacts(s: PobSkill): string[] {
-  const facts: string[] = [];
-  if (s.minionDps && !s.dps) facts.push('minion damage');
-  if (s.hit) facts.push(`${whole(s.hit)} a hit`);
-  if (s.speed) facts.push(`${format(s.speed)} ${s.attack ? 'attacks' : s.spell ? 'casts' : 'uses'} a second`);
-  if (s.crit) facts.push(`${format(s.crit)}% crit${s.critMulti ? `, ×${format(s.critMulti)}` : ''}`);
-  if (s.attack && s.hitChance !== undefined) facts.push(`hits ${format(s.hitChance)}%`);
-  const dots = [['ignite', s.ignite], ['bleeding', s.bleed], ['poison', s.poison]].filter(([, v]) => (v as number) > 0);
-  for (const [name, v] of dots) facts.push(`${whole(v as number)} ${name} DPS`);
-  if (s.manaCost) facts.push(`${whole(s.manaCost)} mana`);
-  return facts;
+/** The main skill's numbers, as rows of a table. */
+function offenceRows(s: PobSkill): HTMLElement[] {
+  const rows: [string, string, string?][] = [];
+  const small = (v: number) => (v >= 100 ? whole(v) : format(v));
+  if (s.minionDps) rows.push(['Minion DPS', small(s.minionDps)]);
+  if (s.hitDps !== undefined && s.dps !== undefined && Math.abs(s.hitDps - s.dps) > 0.5) rows.push(['From hits', small(s.hitDps), 'DPS']);
+  if (s.hit) rows.push(['Average hit', small(s.hit)]);
+  if (s.speed) rows.push([s.attack ? 'Attacks a second' : s.spell ? 'Casts a second' : 'Uses a second', format(s.speed)]);
+  if (s.crit !== undefined) rows.push(['Critical hit chance', pct(s.crit)]);
+  if (s.critMulti) rows.push(['Critical damage', `×${format(s.critMulti)}`]);
+  if (s.attack && s.hitChance !== undefined) rows.push(['Chance to hit', pct(s.hitChance)]);
+  for (const [name, v] of [['Ignite', s.ignite], ['Bleeding', s.bleed], ['Poison', s.poison], ['Damage over time', s.dot]] as const) {
+    if ((v ?? 0) > 0) rows.push([name, small(v!), 'DPS']);
+  }
+  if (s.manaCost) rows.push(['Mana cost', whole(s.manaCost), s.manaPerSecond ? `${small(s.manaPerSecond)} a second` : undefined]);
+  if (s.cooldown) rows.push(['Cooldown', `${format(s.cooldown)} s`]);
+  return rows.map(([name, value, extra]) => el('tr', {}, el('th', {}, name), el('td', {}, value), el('td', { class: 'note' }, extra ?? '')));
 }
 
 /** Where each slot sits, laid out like the game's character screen: [slot, grid-area as row / column / row end / column end]. */
@@ -158,10 +166,57 @@ export function setupCharacter(getSettings: () => { pobPath: string; mainSkills:
   let comparing = false;
   let compareProblem = '';
   let weaponSet = 1;
+  let playing: Playing | undefined;
+  /** Waiting for the character to come in from Path of Building, after Update was pressed. */
+  let awaiting = false;
+
+  const skillNow = (sheet: CharacterSheet) => mainSkill(sheet.skills.filter((s) => damageOf(s) > 0), getSettings().mainSkills[sheet.character.name]);
+  const bench = createBench({
+    root: $('char-bench'),
+    key: () => (state?.sheet ? `${state.sheet.calculatedAt}|${skillNow(state.sheet)?.name ?? ''}` : ''),
+    capped: () => $<HTMLInputElement>('char-cap').checked,
+    changed: () => { if (state?.sheet) renderDoll(state.sheet); },
+  });
+
+  /** Says whether this is the character being played, and how to bring it up to date. */
+  const renderSync = () => {
+    const box = $('char-sync');
+    const sheet = state?.sheet;
+    const f = freshness(sheet && { name: sheet.character.name, level: sheet.importedLevel ?? sheet.character.level }, playing);
+    if (f.kind === 'unknown' || f.kind === 'current' || !state?.pobDir) {
+      box.hidden = !awaiting;
+      if (awaiting) box.replaceChildren(el('p', {}, 'Waiting for Path of Building…'));
+      return;
+    }
+    const p = f.playing;
+    const who = `${p.name} (${p.className}, level ${p.level})`;
+    const text = f.kind === 'other'
+      ? (sheet ? `You're playing ${who}. This is ${sheet.character.name}.` : `You're playing ${who}.`)
+      : `Gear, gems and passives are from level ${sheet!.importedLevel ?? sheet!.character.level}. You're level ${p.level} in game, so the numbers use level ${p.level}.`;
+    box.hidden = false;
+    box.className = `char-sync${f.kind === 'other' ? ' other' : ''}`;
+    box.replaceChildren(
+      el('p', {}, text),
+      awaiting ? el('ol', { class: 'char-steps' },
+        el('li', {}, 'In Path of Building, press ', el('b', {}, 'Import/Export Build'), ' at the top left. If it shows a list of builds, press ', el('b', {}, 'New'), ' first.'),
+        el('li', {}, 'Choose ', el('b', {}, p.name), ' in the character list. Not signed in? Press ', el('b', {}, 'Authorize with Path of Exile'), '.'),
+        el('li', {}, 'Press ', el('b', {}, 'Items and Skills'), '. Toolbelt updates within a second.')) : '',
+      el('div', { class: 'char-buttons' },
+        el('button', {
+          type: 'button', class: 'primary',
+          onclick: () => {
+            awaiting = true;
+            renderSync();
+            void api.openPob().catch((err) => { $('char-status').textContent = errorText(err); });
+          },
+        }, awaiting ? 'Open Path of Building again' : f.kind === 'other' ? `Get ${p.name} from Path of Building` : 'Update from Path of Building'),
+        awaiting ? el('button', { type: 'button', class: 'plain', onclick: () => { awaiting = false; renderSync(); } }, 'Not now') : undefined));
+  };
 
   const render = () => {
     if (!state) return;
     const sheet = state.sheet;
+    renderSync();
     $('char-empty').hidden = !!sheet;
     $('char-body').hidden = !sheet;
     $('char-status').textContent = state.working ? 'Working it out with Path of Building…' : state.problem ?? (sheet
@@ -183,7 +238,8 @@ export function setupCharacter(getSettings: () => { pobPath: string; mainSkills:
   const renderSheet = (sheet: CharacterSheet) => {
     const c = sheet.character;
     $('char-name').textContent = c.name;
-    $('char-class').textContent = [c.ascendancy && c.ascendancy !== c.class ? `${c.ascendancy} (${c.class})` : c.class, c.level ? `level ${c.level}` : '', c.league ?? ''].filter(Boolean).join(' · ');
+    const inGame = playing?.name === c.name ? 'playing now' : '';
+    $('char-class').textContent = [c.ascendancy && c.ascendancy !== c.class ? `${c.ascendancy} (${c.class})` : c.class, c.level ? `level ${c.level}` : '', c.league ?? '', inGame].filter(Boolean).join(' · ');
 
     const chosen = getSettings().mainSkills[c.name];
     const damaging = sheet.skills.filter((s) => damageOf(s) > 0);
@@ -200,7 +256,7 @@ export function setupCharacter(getSettings: () => { pobPath: string; mainSkills:
       select.value = main.name;
       $('char-dps').textContent = whole(damageOf(main));
       $('char-dps-kind').textContent = main.minionDps && !main.dps ? 'minion DPS' : 'DPS';
-      $('char-facts').textContent = skillFacts(main).join(' · ');
+      $('char-offence').replaceChildren(...offenceRows(main));
       const gems = main.gems.filter((g) => !g.support);
       const supports = main.gems.filter((g) => g.support);
       $('char-gems').replaceChildren(
@@ -211,6 +267,9 @@ export function setupCharacter(getSettings: () => { pobPath: string; mainSkills:
     $('char-no-damage').hidden = !!main;
 
     const list = tips(sheet, main);
+    const toggle = $('char-tips-toggle');
+    toggle.textContent = `Suggestions (${list.length})`;
+    toggle.setAttribute('aria-expanded', String(!$('char-tips').hidden));
     $('char-tips').replaceChildren(...(list.length ? list.map((t) => el('li', { class: t.level },
       el('p', { class: 'tip-title' }, el('span', { class: 'tip-mark' }, t.level === 'fix' ? 'Fix' : 'Could improve'), t.title),
       el('p', { class: 'note' }, t.detail))) : [el('li', { class: 'none' }, 'Nothing obvious. Resistances are capped, attributes are met and every slot has an item.')]));
@@ -234,8 +293,13 @@ export function setupCharacter(getSettings: () => { pobPath: string; mainSkills:
     const second = weaponSet === 2 ? '2' : '';
     $('char-doll').replaceChildren(...DOLL.map(([slot, area]) => {
       const id = /^(Weapon|Offhand)$/.test(slot) ? `${slot}${second}` : slot;
-      return slotBox(id, area, bySlot.get(id), verdicts.get(id));
+      const box = slotBox(id, area, bySlot.get(id), verdicts.get(id));
+      if (bySlot.has(id)) box.classList.add('pickable');
+      if (bench.slot === id) box.classList.add('picked');
+      return box;
     }));
+    bench.renderFinder($('char-upgrades'));
+    $<HTMLButtonElement>('char-find-upgrades').disabled = bench.finding;
     const flasks = sheet.gear.filter((g) => /^Flask/.test(g.slot));
     $('char-flasks').replaceChildren(...flasks.map((g) => slotBox(g.slot, '', g, verdicts.get(g.slot))));
     renderCompare();
@@ -243,6 +307,8 @@ export function setupCharacter(getSettings: () => { pobPath: string; mainSkills:
 
   const renderCompare = () => {
     const box = $('char-compare');
+    // The workbench takes the place of the comparison's how-to, but a new comparison shows over it.
+    box.hidden = !!bench.slot && !compared && !comparing;
     const key = getSettings().hotkeys.check;
     const how = el('p', { class: 'note' }, key ? `In game, hover an item and press ${key} to price-check it, or press Ctrl+C and paste it here with Ctrl+V.`
       : 'In game, hover an item and press Ctrl+C, then paste it here with Ctrl+V.');
@@ -253,6 +319,7 @@ export function setupCharacter(getSettings: () => { pobPath: string; mainSkills:
     if (!compared) {
       box.replaceChildren(el('h3', {}, 'Compare an item'), how,
         el('p', { class: 'note' }, 'Path of Building works out what it changes in each slot it fits, and the slot lights up here.'),
+        el('p', { class: 'note' }, 'Click an item on the left to see what each of its mods gives, and try other tiers and rolls.'),
         ...(compareProblem ? [el('p', { class: 'note bad' }, compareProblem)] : []));
       return;
     }
@@ -269,6 +336,7 @@ export function setupCharacter(getSettings: () => { pobPath: string; mainSkills:
   /** A new comparison. A weapon's shows on the weapon set it was compared with. */
   const show = (c: Compared) => {
     compared = c;
+    if (bench.slot) bench.close();
     compareProblem = '';
     const slot = c.slots[0]?.slot ?? '';
     if (/^(Weapon|Offhand)2?$/.test(slot)) weaponSet = slot.endsWith('2') ? 2 : 1;
@@ -297,6 +365,44 @@ export function setupCharacter(getSettings: () => { pobPath: string; mainSkills:
     e.preventDefault();
     void compareText(text);
   });
+  // Click an item to open it in the workbench.
+  $('char-doll').addEventListener('click', (e) => {
+    const box = (e.target as HTMLElement).closest<HTMLElement>('.slot.pickable');
+    const slot = box?.dataset.slot;
+    if (!slot || !state?.sheet) return;
+    compared = undefined;
+    compareProblem = '';
+    void bench.open(slot);
+    renderDoll(state.sheet);
+  });
+  $('char-doll').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    (e.target as HTMLElement).closest<HTMLElement>('.slot.pickable')?.click();
+  });
+  $('char-find-upgrades').addEventListener('click', () => {
+    const sheet = state?.sheet;
+    if (!sheet) return;
+    void bench.find(sheet.gear.map((g) => g.slot));
+    renderDoll(sheet);
+  });
+  $('char-cap').addEventListener('change', () => {
+    const sheet = state?.sheet;
+    if (!sheet) return;
+    if (bench.slot) void bench.open(bench.slot);
+    $('char-upgrades').hidden = true;
+  });
+  $('char-tips-toggle').addEventListener('click', () => {
+    $('char-tips').hidden = !$('char-tips').hidden;
+    $('char-tips-toggle').setAttribute('aria-expanded', String(!$('char-tips').hidden));
+  });
+  const onLeveling = (s: { leveling: { character?: Playing } }) => {
+    const next = s.leveling.character;
+    if (next?.name === playing?.name && next?.level === playing?.level) return;
+    playing = next;
+    render();
+  };
+  api.onLeveling(onLeveling);
+  void api.getLeveling().then(onLeveling);
   $('char-sets').addEventListener('click', (e) => {
     const set = Number((e.target as HTMLElement).closest<HTMLElement>('button')?.dataset.set);
     if (!set || !state?.sheet) return;
@@ -324,7 +430,13 @@ export function setupCharacter(getSettings: () => { pobPath: string; mainSkills:
   $('char-find-pob').addEventListener('click', () => void api.choosePob().then((dir) => {
     if (dir) return save({ pobPath: dir });
   }).catch((err) => { $('char-empty-status').textContent = errorText(err); }));
-  api.onCharacter((next) => { state = next; render(); });
+  api.onCharacter((next) => {
+    // A new import has come in.
+    if (next.sheet && next.sheet.importedAt !== state?.sheet?.importedAt) awaiting = false;
+    state = next;
+    render();
+    bench.refresh();
+  });
   // Each time the tab is shown: Path of Building may have been installed or opened since.
   return () => {
     void api.getCharacter().then((next) => { state = next; render(); });

@@ -68,6 +68,11 @@ export interface CharacterSheet {
   /** When PoB imported this character, and when Toolbelt worked it out. */
   importedAt: number;
   calculatedAt: number;
+  /**
+   * The level when it was imported. The sheet's own level can be higher: the game's log says when the character levels
+   * up, and Toolbelt works it out at that level, with the gear, gems and passive tree from the import.
+   */
+  importedLevel?: number;
 }
 
 export interface CharacterState {
@@ -222,7 +227,7 @@ export function skillList(skills: PobSkill[]): PobSkill[] {
 export const mainSkill = (skills: PobSkill[], chosen?: string) =>
   skills.find((s) => s.name === chosen) ?? skills.find((s) => damageOf(s) > 0);
 
-export function makeSheet(char: any, result: PobResult, importedAt: number, now: number): CharacterSheet {
+export function makeSheet(char: any, result: PobResult, importedAt: number, now: number, importedLevel?: number): CharacterSheet {
   return {
     character: {
       name: result.character?.name ?? char.name, league: result.character?.league ?? char.league,
@@ -236,6 +241,7 @@ export function makeSheet(char: any, result: PobResult, importedAt: number, now:
     sockets: supportSockets(char.skills),
     pob: result.pob ?? '',
     importedAt, calculatedAt: now,
+    importedLevel: importedLevel ?? char.level,
   };
 }
 

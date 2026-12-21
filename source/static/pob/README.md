@@ -19,3 +19,18 @@ once and then reads one request a line from stdin: `{"id", "text", "group", "par
 and the main skill. For each slot the item fits, it works the character out with the item there, like PoB's "Equipping
 this item will give you" tooltip, and answers on stdout with a line starting `@@` (PoB prints other things too). It
 stops when its stdin closes, so it never outlives Toolbelt.
+
+The Character tab's item workbench and upgrade finder send two more kinds of request to the same process:
+
+- `{"kind": "mods", "slot", "mods"}`: `slot` is GGG's slot name (Gloves, Ring2…) and `mods` the item's mods as GGG's
+  character data names them (`[{id, kind}]`, kind explicit, fractured or desecrated). GGG's mod ids are PoB's own, so
+  PoB finds each in its mod data, matches it to its line on the item by wording, and answers with its tier (among the
+  tiers the base can roll, best first), where it rolled in its range (0 to 1), and every family of mods the base can
+  roll. So tiers and ranges always match the PoB doing the maths.
+- `{"kind": "try", "slot", "mods", "variants"}`: each variant is `{remove: [i], set: [{i, id, roll}], add: [{id, roll}]}`
+  (mods counted from 1). PoB copies the equipped item, takes those lines off, writes the new mods' lines at their roll
+  with its own `itemLib.applyRange`, and works the character out with that item in the slot. It answers with the
+  numbers before and with each variant, including the main skill's DPS. Each takes a few milliseconds.
+
+Toolbelt works the character out at the level the game's log (Client.txt) last gave it, so `character.json` is copied
+to `character-run.json` with that level before PoB reads it. Gear, gems and the passive tree come from the import.

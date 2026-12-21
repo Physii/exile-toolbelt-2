@@ -41,6 +41,8 @@ const api: Api = {
   getCharacter: () => ipcRenderer.invoke('get-character'),
   refreshCharacter: () => ipcRenderer.invoke('refresh-character'),
   openPob: () => ipcRenderer.invoke('open-pob'),
+  characterMods: (slot) => ipcRenderer.invoke('character-mods', slot),
+  characterTry: (slot, edits) => ipcRenderer.invoke('character-try', slot, edits),
   findCharacter: () => ipcRenderer.invoke('find-character'),
   choosePob: () => ipcRenderer.invoke('choose-pob'),
   onCharacter: on('character'),

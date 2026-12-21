@@ -27,6 +27,7 @@ import { createCharacter } from './character.ts';
 import type { AreaData } from '../shared/client-log.ts';
 import { addChecked, type Checked } from '../shared/session.ts';
 import { canCompare, type Compared } from '../shared/compare.ts';
+import type { Edit } from '../shared/workbench.ts';
 import { ALERT_STEPS, alertTitle, emptyAlerts, priceAlerts, watchKey, type AlertState } from '../shared/alerts.ts';
 import { loadSettings, saveSettings } from './store.ts';
 import { createTools } from './tools.ts';
@@ -495,6 +496,36 @@ function registerHotkeys() {
 
 const state = (): SettingsState => ({ settings, failedHotkeys });
 
+const SLOTS = ['Weapon', 'Offhand', 'Weapon2', 'Offhand2', 'Helm', 'BodyArmour', 'Gloves', 'Boots', 'Amulet', 'Ring', 'Ring2', 'Belt'];
+function checkSlot(slot: unknown): string {
+  if (typeof slot !== 'string' || !SLOTS.includes(slot)) throw new Error('Not allowed');
+  return slot;
+}
+
+/** What-if changes from the Character tab, checked before they reach PoB. */
+function checkEdits(edits: unknown): Edit[] {
+  if (!Array.isArray(edits) || edits.length > 600) throw new Error('Not allowed');
+  const index = (i: unknown) => {
+    if (!Number.isInteger(i) || (i as number) < 0 || (i as number) > 30) throw new Error('Not allowed');
+    return i as number;
+  };
+  const id = (v: unknown) => {
+    if (typeof v !== 'string' || !/^[\w-]{1,100}$/.test(v)) throw new Error('Not allowed');
+    return v;
+  };
+  const roll = (v: unknown) => Math.max(0, Math.min(1, Number(v) || 0));
+  const list = (v: unknown, max: number): any[] => {
+    if (v !== undefined && (!Array.isArray(v) || v.length > max)) throw new Error('Not allowed');
+    return (v ?? []) as any[];
+  };
+  return edits.map((e: any) => ({
+    remove: list(e?.remove, 12).map(index),
+    set: list(e?.set, 12).map((x) => ({ i: index(x?.i), id: id(x?.id), roll: roll(x?.roll) })),
+    add: list(e?.add, 6).map((x) => ({ id: id(x?.id), roll: roll(x?.roll) })),
+    lines: e?.lines === true,
+  }));
+}
+
 function registerIpc() {
   const handle = (channel: string, fn: (e: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown) => {
     ipcMain.handle(channel, (e, ...args) => {
@@ -646,6 +677,8 @@ function registerIpc() {
   handle('get-character', () => character.state());
   handle('refresh-character', () => character.refresh());
   handle('open-pob', () => character.openPob());
+  handle('character-mods', (_e, slot: string) => character.itemMods(checkSlot(slot)));
+  handle('character-try', (_e, slot: string, edits: unknown) => character.tryItem(checkSlot(slot), checkEdits(edits)));
   handle('find-character', () => character.findAgain());
   handle('choose-pob', async () => {
     choosing = true; // the panel mustn't hide while the file dialog has focus
@@ -710,12 +743,14 @@ if (!app.requestSingleInstanceLock()) {
       send: (state) => {
         for (const win of [panel, strip]) if (!win.isDestroyed()) win.webContents.send('leveling', state);
         updateStrip();
+        character?.levelChanged();
       },
     });
     character = createCharacter({
       dataDir: app.getPath('userData'), chosenDir: () => settings.pobPath,
       responseFile: !app.isPackaged && process.env.TOOLBELT_CHARACTER_FILE ? process.env.TOOLBELT_CHARACTER_FILE : undefined,
       mainSkills: () => settings.mainSkills,
+      playing: () => leveling.state().leveling.character,
       send: (state) => { if (!panel.isDestroyed()) panel.webContents.send('character', state); },
     });
     setUpBar();

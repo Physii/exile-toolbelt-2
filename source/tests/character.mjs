@@ -60,7 +60,13 @@ if (!response.character) {
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'toolbelt-character-'));
 const charFile = path.join(profile, 'poe_api_response.json');
 fs.writeFileSync(charFile, JSON.stringify(response));
-fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ hotkeys: { panel: '', check: '', wiki: '' } }));
+// The game's log, as PoE writes it: the imported character has levelled up three times since the import.
+const clientLog = path.join(profile, 'Client.txt');
+const stamp = (d = new Date()) => `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')} ${d.toTimeString().slice(0, 8)}`;
+const levelLine = (name, cls, level) => `${stamp()} 818450156 3ef23181 [INFO Client 2628] : ${name} (${cls}) is now level ${level}\r\n`;
+const LEVEL = response.character.level + 3;
+fs.writeFileSync(clientLog, levelLine(response.character.name, response.character.class, LEVEL));
+fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ hotkeys: { panel: '', check: '', wiki: '' }, clientLog }));
 const before = snapshot(POB);
 const luajitsBefore = luajits();
 const exe = process.argv[2];
@@ -80,7 +86,11 @@ try {
   // A new league's character can need PoB's update, which only installs when PoB is opened.
   if (await waitingForPob()) throw Object.assign(new Error('Skipped: Path of Building has an update waiting, and Toolbelt says so. Open PoB to install it, import the character again, then run this again.'), { skip: true });
   assert.equal(await text('char-name'), response.character.name);
-  assert.match(await text('char-class'), new RegExp(`level ${response.character.level}`));
+  // The level comes from the game's log, and the banner says the gear is from the import.
+  await until(async () => new RegExp(`level ${LEVEL}\\b`).test(await text('char-class')), `level ${LEVEL} from the game's log`, 60000);
+  assert.match(await text('char-class'), /playing now/);
+  assert.match(await text('char-sync'), new RegExp(`from level ${response.character.level}\\. You're level ${LEVEL} in game`));
+  console.log(`ok: the game's log levels the character to ${LEVEL}: ${await text('char-sync')}`.split('\n')[0]);
   const dps = async () => Number((await text('char-dps')).replace(/,/g, ''));
   assert.ok(await dps() > 0, 'the main skill has damage');
   const options = await panel.run(`[...document.querySelectorAll('#char-skill option')].map((o) => o.value)`);
@@ -88,6 +98,11 @@ try {
   assert.match(await text('char-status'), /Worked out with PoB \d/);
   assert.match(await text('char-defences'), /Life\s+[\d,]+/);
   assert.match(await text('char-resists'), /Fire\s+-?\d+%/);
+  // Suggestions wait behind a button.
+  assert.equal(await panel.run(`document.getElementById('char-tips').hidden`), true);
+  assert.match(await text('char-tips-toggle'), /^Suggestions \(\d+\)$/);
+  await panel.run(`document.getElementById('char-tips-toggle').click()`);
+  assert.equal(await panel.run(`document.getElementById('char-tips').hidden`), false);
   const tips = await panel.run(`[...document.querySelectorAll('#char-tips li')].map((li) => li.innerText)`);
   assert.ok(tips.length > 0);
   const worn = await panel.run(`document.querySelectorAll('#char-doll .slot:not(.empty)').length`);
@@ -125,6 +140,52 @@ try {
   console.log(`ok: a ring is compared in both ring slots (${firstMs}ms with loading PoB, then ${againMs}ms)`);
   const currency = await panel.run(`window.toolbelt.compareItem('Rarity: Currency\\nDivine Orb').then(() => 'compared', (e) => e.message)`);
   assert.match(currency, /Only gear you can wear/);
+
+  // The workbench: click an item to see what each mod gives, then change it.
+  const benchSlot = await panel.run(`(() => { const s = [...document.querySelectorAll('#char-doll .slot.pickable')].map((b) => b.dataset.slot);
+    return ['BodyArmour', 'Gloves', 'Helm', 'Boots', 'Ring', 'Belt'].find((x) => s.includes(x)) ?? s[0]; })()`);
+  started = Date.now();
+  await panel.run(`document.querySelector('#char-doll [data-slot="${benchSlot}"]').click()`);
+  await until(() => panel.run(`!document.getElementById('char-bench').hidden && document.querySelectorAll('#char-bench .bench-mod').length > 0
+    && !/Working out what each mod/.test(document.getElementById('char-bench').innerText)`), 'the workbench', 30000);
+  assert.equal(await panel.run(`document.getElementById('char-compare').hidden`), true, 'the workbench takes the comparison\'s place');
+  assert.ok(await panel.run(`document.querySelector('#char-doll .picked')?.dataset.slot === ${JSON.stringify(benchSlot)}`));
+  const rows = await panel.run(`[...document.querySelectorAll('#char-bench .bench-mod')].map((r) => r.innerText.replace(/\\s+/g, ' '))`);
+  assert.ok(rows.some((r) => /Gives [+−]/.test(r)), rows.join('\n'));
+  console.log(`ok: the workbench shows the ${benchSlot}'s mods in ${Date.now() - started}ms`);
+  for (const r of rows) console.log(`   - ${r}`);
+  // Taking a mod off works the item out without it.
+  await panel.run(`document.querySelector('#char-bench .bench-mod .bench-line button').click()`);
+  await until(() => panel.run(`/With your changes/.test(document.getElementById('char-bench').innerText)`), 'the changed item', 20000);
+  const changes = await panel.run(`document.querySelector('#char-bench .bench-result').innerText`);
+  assert.ok(/[+−]/.test(changes) || /No change/.test(changes), changes);
+  console.log(`ok: without its first mod: ${changes.replace(/\s+/g, ' ')}`);
+  // A new tier, picked from the list.
+  const picked = await panel.run(`(() => { const s = document.querySelector('#char-bench .bench-mod.edited select, #char-bench .bench-mod:not(.removed) .bench-controls select');
+    if (!s || s.options.length < 2) return ''; s.value = s.options[0].value; s.dispatchEvent(new Event('change')); return s.options[0].text; })()`);
+  if (picked) {
+    await until(() => panel.run(`/With your changes/.test(document.getElementById('char-bench').innerText) && !/Working it out/.test(document.getElementById('char-bench').innerText)`), 'the new tier', 20000);
+    console.log(`ok: picking ${picked.split(':')[0]}: ${(await panel.run(`document.querySelector('#char-bench .bench-result').innerText`)).replace(/\s+/g, ' ')}`);
+  }
+
+  // The upgrade finder goes through every item.
+  started = Date.now();
+  await panel.run(`document.getElementById('char-find-upgrades').click()`);
+  await until(() => panel.run(`!document.getElementById('char-upgrades').hidden && !/Checking your/.test(document.getElementById('char-upgrades').innerText)`), 'the upgrades', 120000);
+  const found = await panel.run(`[...document.querySelectorAll('#char-upgrades tbody tr')].map((r) => r.innerText.replace(/\\s+/g, ' '))`);
+  assert.ok(found.length > 0 || /Nothing on your gear/.test(await text('char-upgrades')), await text('char-upgrades'));
+  console.log(`ok: the upgrade finder found ${found.length} upgrades in ${Date.now() - started}ms`);
+  for (const r of found.slice(0, 5)) console.log(`   - ${r}`);
+  if (found.length) {
+    await panel.run(`document.querySelector('#char-upgrades tbody tr').click()`);
+    await until(() => panel.run(`/With your changes/.test(document.getElementById('char-bench').innerText) && !/Working it out/.test(document.getElementById('char-bench').innerText)`), 'the upgrade in the workbench', 20000);
+    console.log(`ok: clicking the top upgrade tries it: ${(await panel.run(`document.querySelector('#char-bench .bench-result').innerText`)).replace(/\s+/g, ' ')}`);
+  }
+
+  // Playing another character: the banner says so and offers to get it.
+  fs.appendFileSync(clientLog, levelLine('SomeoneElse', 'Deadeye', 54));
+  await until(async () => /You're playing SomeoneElse \(Deadeye, level 54\)/.test(await text('char-sync')), 'the other character', 10000);
+  assert.match(await text('char-sync'), /Get SomeoneElse from Path of Building/);  console.log(`ok: playing another character: ${(await text('char-sync')).split('\n')[0]}`);
 
   // A new import (here, the same character without a belt) updates the sheet by itself.
   if (!exe) {
