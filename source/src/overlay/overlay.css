@@ -1,0 +1,40 @@
+/*
+ * The stream overlay, in the channel's colours: the logo's wave from cyan through indigo and violet to magenta, on near
+ * black. OBS shows it over the game, so the panel is see-through and the text is big enough to read on stream.
+ */
+@font-face { font-family: 'Alegreya Sans'; font-weight: 500; src: url(fonts/alegreya-sans-500.woff2); }
+@font-face { font-family: 'Alegreya Sans'; font-weight: 700; src: url(fonts/alegreya-sans-700.woff2); }
+@font-face { font-family: Alegreya; font-weight: 500; src: url(fonts/alegreya-500.woff2); }
+
+:root {
+  --cyan: #2B94D7; --indigo: #2F3693; --royal: #2B419B; --violet: #9859C4; --orchid: #A754D1; --magenta: #C25BDF;
+  --black: #05050A; --ink: #f2eefa; --muted: #b9aed6;
+  --wave: linear-gradient(90deg, var(--cyan), var(--royal) 30%, var(--violet) 65%, var(--magenta));
+  font: 500 22px/1.2 'Alegreya Sans', 'Segoe UI', sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: transparent; color: var(--ink); overflow: hidden; }
+
+.overlay {
+  position: relative; display: inline-flex; flex-direction: column; gap: 8px; margin: 8px; padding: 12px 18px 14px;
+  border-radius: 12px; background: rgb(5 5 10 / .78); box-shadow: 0 6px 24px rgb(0 0 0 / .45);
+}
+/* The wave runs along the top edge, like the logo's ribbon. */
+.overlay::before {
+  content: ''; position: absolute; inset: 0 12px auto; height: 3px; border-radius: 2px; background: var(--wave);
+  filter: drop-shadow(0 0 6px var(--orchid));
+}
+.who { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+.who .name { font: 500 26px/1.1 Alegreya, Georgia, serif; }
+.who .class { color: var(--muted); font-size: 19px; }
+.stats { display: flex; gap: 22px; }
+.column .stats { flex-direction: column; gap: 6px; }
+.stat { display: flex; flex-direction: column; min-width: 64px; }
+.column .stat { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 18px; }
+.label { color: var(--muted); font-size: 15px; letter-spacing: .06em; text-transform: uppercase; }
+.value { font-weight: 700; font-size: 28px; line-height: 1.1; white-space: nowrap; }
+.value .small { margin-left: 6px; color: var(--muted); font-size: 17px; font-weight: 500; }
+.stat.dps .value { background: var(--wave); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.stat.deaths.some .value { color: #ff8fa8; }

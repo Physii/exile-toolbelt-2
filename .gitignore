@@ -9,6 +9,7 @@ __pycache__/
 shots/
 release/
 release-next/
+release-out/
 CLAUDE.md
 
 # Installers go on GitHub Releases, never in Git

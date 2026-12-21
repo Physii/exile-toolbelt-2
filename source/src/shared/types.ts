@@ -5,6 +5,7 @@ import type { CharacterState } from './character.ts';
 import type { Edit, ItemMods, Tried } from './workbench.ts';
 import type { Comparison, Compared } from './compare.ts';
 import type { RegexData } from './regex.ts';
+import type { BuildsState } from './builds.ts';
 
 export interface Category { type: string; label: string; group: string; source: 'exchange' | 'stash' }
 
@@ -85,7 +86,7 @@ export interface CheckResult {
   message?: string;
   /** Path of Building is comparing it with the character's gear. */
   comparing?: boolean;
-  compare?: Comparison;
+  compare?: Compared;
 }
 
 export interface Hotkeys { panel: string; check: string; wiki: string; bar: string }
@@ -123,6 +124,13 @@ export interface Settings {
   quickBar?: QuickGroup[];
   barShown: boolean;
   barPosition?: { x: number; y: number };
+  /** The stream overlay (src/main/overlay.ts): on or off, its port on 127.0.0.1, which numbers it shows, and how. */
+  overlay: boolean;
+  overlayPort: number;
+  overlayShow: string[];
+  overlayLayout: 'row' | 'column';
+  /** The first-run setup page has been finished or skipped. */
+  setupDone: boolean;
 }
 
 export type SettingsPatch = Partial<Omit<Settings, 'bounds' | 'version' | 'barShown' | 'barPosition'>>;
@@ -215,6 +223,8 @@ export interface Api {
   setZoneNote(area: string, text: string): Promise<void>;
   levelingRun(action: 'start' | 'reset' | 'finish'): Promise<void>;
   findLog(): Promise<void>;
+  /** Ticks or unticks a check on a character's endgame checklist. */
+  endgameTick(name: string, key: string, on: boolean): Promise<void>;
   onLeveling(cb: (state: LevelingState) => void): void;
   getChecked(): Promise<Checked[]>;
   getCharacter(): Promise<CharacterState>;
@@ -233,6 +243,10 @@ export interface Api {
   characterTry(slot: string, edits: Edit[]): Promise<Tried>;
   /** The last item compared, from a price check or pasted on the Character tab. */
   getCompared(): Promise<Compared | undefined>;
+  /** "I equipped this": puts the item last compared (made at `at`) in one of its slots, in Toolbelt's copy of the character. */
+  equipCompared(at: number, slot: string): Promise<void>;
+  /** Takes an item equipped in Toolbelt out again, back to the imported one. */
+  unequip(slot: string): Promise<void>;
   onCompared(cb: (c: Compared) => void): void;
   clearChecked(): Promise<void>;
   onChecked(cb: (list: Checked[]) => void): void;
@@ -252,6 +266,14 @@ export interface Api {
   onTools(cb: (s: ToolsState) => void): void;
   onShowTab(cb: (tab: string) => void): void;
   onCheck(cb: (r: CheckResult) => void): void;
+  /** Whether the stream overlay is running, or why it isn't. */
+  overlayStatus(): Promise<{ running: boolean; problem?: string }>;
+  getBuilds(): Promise<BuildsState>;
+  /** Adds a build from a Path of Building code or a link to one. */
+  addBuild(text: string, name?: string): Promise<{ id?: string; error?: string }>;
+  removeBuild(id: string): Promise<void>;
+  renameBuild(id: string, name: string): Promise<void>;
+  onBuilds(cb: (state: BuildsState) => void): void;
 }
 
 /** What the leveling companion knows. */
@@ -262,4 +284,6 @@ export interface LevelingState {
   leveling: Leveling;
   /** The user's note for each area id. */
   notes: Record<string, string>;
+  /** The endgame checklist's ticks, by character name and check (src/shared/endgame.ts). */
+  ticks: Record<string, Record<string, number>>;
 }

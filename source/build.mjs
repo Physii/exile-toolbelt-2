@@ -7,7 +7,9 @@ const node = { ...common, platform: 'node', format: 'cjs', external: ['electron'
 await build({ ...node, entryPoints: ['src/main/main.ts'], outfile: 'dist/main.cjs' });
 await build({ ...node, entryPoints: ['src/main/preload.ts'], outfile: 'dist/preload.cjs' });
 await build({ ...common, entryPoints: ['src/renderer/app.ts'], outfile: 'dist/app.js', platform: 'browser', format: 'iife' });
+await build({ ...common, entryPoints: ['src/overlay/overlay.ts'], outfile: 'dist/overlay.js', platform: 'browser', format: 'iife' });
 for (const f of ['index.html', 'app.css']) fs.copyFileSync(`src/renderer/${f}`, `dist/${f}`);
+for (const f of ['overlay.html', 'overlay.css']) fs.copyFileSync(`src/overlay/${f}`, `dist/${f}`);
 for (const f of ['icon.png', 'trade-data.json', 'trade-data-LICENSE.txt', 'regex-data.json', 'regex-data-LICENSE.txt', 'areas.json']) fs.copyFileSync(`static/${f}`, `dist/${f}`);
 
 // Both fonts use the SIL Open Font License, which has to be included with them.

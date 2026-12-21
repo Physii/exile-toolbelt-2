@@ -190,6 +190,8 @@ end
 -- character from the JSON that GGG's character API sends (PoB saves its last one as poe_api_response.json), and
 -- writes PoB's numbers for it as JSON. It only reads: PoB saves its settings when it closes, which never happens here.
 -- Run from PoB's folder: luajit character.lua <character.json> <result.json>
+-- Or, for a build someone shared (a Path of Building code, which Toolbelt has already unpacked to XML):
+-- luajit character.lua <build.xml> <result.json> build
 local charFile, outFile = arg[1], arg[2]
 package.path = "lua/?.lua;lua/?/init.lua;" .. package.path
 package.cpath = "./?.dll;" .. package.cpath
@@ -215,8 +217,78 @@ local STATS = {
 	"LifeLeechGainRate", "ManaLeechGainRate",
 }
 
--- Loads PoB and imports the character. Returns the character, or nil and a problem.
+-- PoB 0.25 (PoE 2 1.0) makes items with new("Item"):Item(raw), and refuses the older new("Item", raw) at once.
+local function makeItem(raw)
+	local ok, item = pcall(new, "Item", raw)
+	if not ok then
+		if not tostring(item):find("Extra argument", 1, true) then error(item, 0) end
+		item = new("Item"):Item(raw)
+	end
+	return item
+end
+
+-- GGG's slot names to PoB's.
+local POB_SLOT = {
+	Weapon = "Weapon 1", Offhand = "Weapon 2", Weapon2 = "Weapon 1 Swap", Offhand2 = "Weapon 2 Swap", Helm = "Helmet",
+	BodyArmour = "Body Armour", Gloves = "Gloves", Boots = "Boots", Amulet = "Amulet", Ring = "Ring 1", Ring2 = "Ring 2",
+	Belt = "Belt",
+}
+
+-- Items equipped in Toolbelt since the import ("I equipped this"), as the game copied them, by GGG's slot name.
+local function equipItems(equip)
+	if type(equip) ~= "table" then return { } end
+	local items = build.itemsTab
+	local done = { }
+	for slot, text in pairs(equip) do
+		local pobSlot = POB_SLOT[slot] and items.slots[POB_SLOT[slot]]
+		if pobSlot and type(text) == "string" then
+			local ok, item = pcall(makeItem, (text:gsub("\r", "")))
+			if ok and item and item.base then
+				items:AddItem(item, true)
+				pobSlot:SetSelItemId(item.id)
+				done[slot] = true
+			end
+		end
+	end
+	items:PopulateSlots()
+	build.buildFlag = true
+	return done
+end
+
+-- Starts PoB. Returns a problem, if it has one.
+local function startPob()
+	dofile("Launch.lua")
+	launch.CheckForUpdate = function() end -- PoB updates itself when it's opened
+	mainObject.continuousIntegrationMode = nil
+	runCallback("OnInit")
+	runCallback("OnFrame")
+	if mainObject.promptMsg then return tostring(mainObject.promptMsg) end
+end
+
+-- Loads a build as Path of Building saves it, the way its own "Import from code" does.
+local function loadXml()
+	local f = assert(io.open(charFile, "rb"))
+	local xml = f:read("*a")
+	f:close()
+	if not xml:find("<PathOfBuilding2", 1, true) then
+		return nil, "That isn't a Path of Building (PoE 2) build."
+	end
+	local problem = startPob()
+	if problem then return nil, problem end
+	mainObject.main:SetMode("BUILD", false, "Compared build", xml)
+	runCallback("OnFrame")
+	build = mainObject.main.modes["BUILD"]
+	if mainObject.promptMsg or not build or not build.spec then
+		return nil, mainObject.promptMsg and tostring(mainObject.promptMsg) or "Path of Building couldn't open this build."
+	end
+	runCallback("OnFrame")
+	build.calcsTab:BuildOutput()
+	return { }, { }
+end
+
+-- Loads PoB and imports the character. Returns the character and the slots equipped in Toolbelt, or nil and a problem.
 local function loadBuild()
+	if arg[3] == "build" then return loadXml() end
 	local dkjson = require("dkjson")
 	local f = assert(io.open(charFile, "r"))
 	local data = dkjson.decode(f:read("*a"))
@@ -226,27 +298,53 @@ local function loadBuild()
 		return nil, "That file has no character in it."
 	end
 
-	dofile("Launch.lua")
-	launch.CheckForUpdate = function() end -- PoB updates itself when it's opened
-	mainObject.continuousIntegrationMode = nil
-	runCallback("OnInit")
-	runCallback("OnFrame")
-	if mainObject.promptMsg then
-		return nil, tostring(mainObject.promptMsg)
-	end
+	local problem = startPob()
+	if problem then return nil, problem end
 	mainObject.main:SetMode("BUILD", false, "")
 	runCallback("OnFrame")
 	build = mainObject.main.modes["BUILD"]
 	build.importTab:ImportPassiveTreeAndJewels(char)
 	build.importTab:ImportItemsAndSkills(char)
 	runCallback("OnFrame")
+	local equipped = equipItems(data.toolbelt and data.toolbelt.equip)
+	runCallback("OnFrame")
 	build.calcsTab:BuildOutput()
-	return char
+	return char, equipped
+end
+
+-- The allocated keystones' names, sorted.
+local function keystones()
+	local out = { }
+	for _, node in pairs(build.spec and build.spec.allocNodes or { }) do
+		if node.type == "Keystone" and node.dn then table.insert(out, node.dn) end
+	end
+	table.sort(out)
+	return out
+end
+
+-- The unique items worn (not the weapon swap's), sorted.
+local function uniques()
+	local out, seen = { }, { }
+	local items = build.itemsTab
+	local second = items.activeItemSet and items.activeItemSet.useSecondWeaponSet and 2 or 1
+	for slotName, slot in pairs(items.slots) do
+		local item = items.items[slot.selItemId]
+		if item and item.rarity == "UNIQUE" and not slot.inactive and (not slot.weaponSet or slot.weaponSet == second) then
+			local name = item.title or item.name
+			if name and not seen[name] then
+				seen[name] = true
+				table.insert(out, name)
+			end
+		end
+	end
+	table.sort(out)
+	return out
 end
 
 local function run()
 	local char, problem = loadBuild()
 	if not char then return { error = problem } end
+	local equipped = problem
 
 	local out = build.calcsTab.mainOutput
 	local stats = { }
@@ -301,7 +399,7 @@ local function run()
 		pob = launch.versionNumber,
 		character = { name = char.name, league = char.league, level = num(build.characterLevel) or num(char.level),
 			class = build.spec.curClassName, ascendancy = build.spec.curAscendClassName },
-		stats = stats, skills = skills, guessed = guessed,
+		stats = stats, skills = skills, guessed = guessed, keystones = keystones(), uniques = uniques(), equipped = next(equipped) and equipped or nil,
 	}
 end
 
@@ -345,16 +443,6 @@ local function serve()
 			g.mainActiveSkill = part or 1
 			build.calcsTab:BuildOutput()
 		end
-	end
-
-	-- PoB 0.25 (PoE 2 1.0) makes items with new("Item"):Item(raw), and refuses the older new("Item", raw) at once.
-	local function makeItem(raw)
-		local ok, item = pcall(new, "Item", raw)
-		if not ok then
-			if not tostring(item):find("Extra argument", 1, true) then error(item, 0) end
-			item = new("Item"):Item(raw)
-		end
-		return item
 	end
 
 	local function compare(req)
@@ -451,11 +539,74 @@ local function serve()
 		if count > 0 then return sum / count end
 	end
 
-	local POB_SLOT = {
-		Weapon = "Weapon 1", Offhand = "Weapon 2", Weapon2 = "Weapon 1 Swap", Offhand2 = "Weapon 2 Swap", Helm = "Helmet",
-		BodyArmour = "Body Armour", Gloves = "Gloves", Boots = "Boots", Amulet = "Amulet", Ring = "Ring 1", Ring2 = "Ring 2",
-		Belt = "Belt",
-	}
+	--- Whether each number on an item's line is inside its mod's range, which tells a mod's tiers apart.
+	local function inRange(template, actual)
+		local ranges = { }
+		local t = template:gsub("%((%-?%d+%.?%d*)%-(%-?%d+%.?%d*)%)", function(x, y)
+			table.insert(ranges, { math.abs(tonumber(x)), math.abs(tonumber(y)) })
+			return "\1"
+		end)
+		if #ranges == 0 then return true end
+		local tokens, i = { }, 1
+		while true do
+			local s1 = t:find("\1", i, true)
+			local s2, e2 = t:find("%d+%.?%d*", i)
+			if not s1 and not s2 then break end
+			if s1 and (not s2 or s1 < s2) then
+				table.insert(tokens, true)
+				i = s1 + 1
+			else
+				table.insert(tokens, false)
+				i = e2 + 1
+			end
+		end
+		local values = { }
+		for n in actual:gmatch("%d+%.?%d*") do table.insert(values, tonumber(n)) end
+		local r = 0
+		for k, isRange in ipairs(tokens) do
+			if isRange then
+				r = r + 1
+				local lo, hi, v = math.min(ranges[r][1], ranges[r][2]), math.max(ranges[r][1], ranges[r][2]), values[k]
+				if not v or v < lo - 1e-6 or v > hi + 1e-6 then return false end
+			end
+		end
+		return true
+	end
+
+	--- Mods for an item that came from text rather than GGG's data: each line matched to the tier whose range it's in.
+	local function guessRefs(item)
+		local cands = { }
+		for id, m in pairs(item.affixes or { }) do
+			if (m.type == "Prefix" or m.type == "Suffix") and m[1] and item:GetModSpawnWeight(m) > 0 then
+				table.insert(cands, { id = id, m = m })
+			end
+		end
+		table.sort(cands, function(a, b)
+			if #a.m ~= #b.m then return #a.m > #b.m end
+			if (a.m.level or 1) ~= (b.m.level or 1) then return (a.m.level or 1) > (b.m.level or 1) end
+			return a.id < b.id
+		end)
+		local used, refs = { }, { }
+		for _, c in ipairs(cands) do
+			local picks = { }
+			for _, template in ipairs(c.m) do
+				local key = keyOf(template)
+				for j, line in ipairs(item.explicitModLines) do
+					if not used[j] and not picks[j] and keyOf(line.line) == key and inRange(template, line.line) then
+						picks[j] = line
+						break
+					end
+				end
+			end
+			local count, fractured = 0, false
+			for _, line in pairs(picks) do count = count + 1; fractured = fractured or line.fractured end
+			if count == #c.m then
+				for j in pairs(picks) do used[j] = true end
+				table.insert(refs, { id = c.id, kind = fractured and "fractured" or "explicit" })
+			end
+		end
+		return refs
+	end
 
 	local function linesOf(mod)
 		local lines = { }
@@ -473,6 +624,8 @@ local function serve()
 		local item = pobSlot and items.items[pobSlot.selItemId]
 		if not item then error("There's no item in that slot.", 0) end
 		local affixes = item.affixes or { }
+		-- An item equipped in Toolbelt has no mod ids from GGG, so they're worked out from its lines.
+		if type(mods) ~= "table" or #mods == 0 then mods = guessRefs(item) end
 
 		-- Families: the tiers of one mod that this base can roll, best (highest level) first.
 		local families, familyOf = { }, { }

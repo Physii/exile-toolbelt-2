@@ -23,7 +23,9 @@ import {
 import { catalog, checkItem, prices, resolveLeague } from './market.ts';
 import { createLibrary, type LibraryOptions } from './library.ts';
 import { createLeveling } from './leveling.ts';
-import { createCharacter } from './character.ts';
+import { createCharacter, luaDir } from './character.ts';
+import { createOverlay } from './overlay.ts';
+import { OVERLAY_STATS, overlayState } from '../shared/overlay.ts';
 import type { AreaData } from '../shared/client-log.ts';
 import { addChecked, type Checked } from '../shared/session.ts';
 import { canCompare, type Compared } from '../shared/compare.ts';
@@ -31,6 +33,7 @@ import type { Edit } from '../shared/workbench.ts';
 import { ALERT_STEPS, alertTitle, emptyAlerts, priceAlerts, watchKey, type AlertState } from '../shared/alerts.ts';
 import { loadSettings, saveSettings } from './store.ts';
 import { createTools } from './tools.ts';
+import { createBuilds } from './builds.ts';
 import { createUpdates, notify } from './updates.ts';
 import { moreListings, searchListings } from './trade-api.ts';
 
@@ -41,6 +44,8 @@ let popup: BrowserWindow;
 let strip: BrowserWindow;
 let leveling: ReturnType<typeof createLeveling>;
 let character: ReturnType<typeof createCharacter>;
+let overlay: ReturnType<typeof createOverlay>;
+let builds: ReturnType<typeof createBuilds>;
 let areaData: AreaData | undefined;
 const areas = () => (areaData ??= JSON.parse(fs.readFileSync(asset('areas.json'), 'utf8')) as AreaData);
 let bar: BrowserWindow;
@@ -55,8 +60,9 @@ let checkId = 0;
 /** Items price-checked since Toolbelt started. */
 let checked: Checked[] = [];
 let lastChecked = '';
-/** The last item compared with the character's gear. */
+/** The last item compared with the character's gear, and its text as the game copied it. */
 let compared: Compared | undefined;
+let comparedText = '';
 
 // ---- Watchlist price alerts ----
 
@@ -401,6 +407,7 @@ async function compareItem(text: string): Promise<Compared> {
   const result = { ...await character.compare(text), at: Date.now() };
   if (!result.error) {
     compared = result;
+    comparedText = text;
     if (!panel.isDestroyed()) panel.webContents.send('compared', compared);
   }
   return result;
@@ -550,7 +557,7 @@ function registerIpc() {
     return result;
   });
   handle('get-settings', state);
-  handle('save-settings', (_e, patch: SettingsPatch) => {
+  handle('save-settings', async (_e, patch: SettingsPatch) => {
     for (const key of [patch.hotkeys?.check, patch.hotkeys?.wiki, patch.hotkeys?.bar]) {
       if (key && itemKeyCode(key) === undefined) {
         throw new Error(`${key} can't be an in-game hotkey. Use F1 to F24, or Ctrl or Alt with a letter (not C) or number.`);
@@ -567,6 +574,18 @@ function registerIpc() {
       patch = { ...patch, mainSkills: Object.fromEntries(skills) };
     }
     if (patch.opacity !== undefined) patch = { ...patch, opacity: Math.min(1, Math.max(0.4, patch.opacity)) };
+    if (patch.overlay !== undefined) patch = { ...patch, overlay: patch.overlay === true };
+    if (patch.setupDone !== undefined) patch = { ...patch, setupDone: patch.setupDone === true };
+    if (patch.overlayLayout !== undefined) patch = { ...patch, overlayLayout: patch.overlayLayout === 'column' ? 'column' : 'row' };
+    if (patch.overlayShow !== undefined) {
+      const known = OVERLAY_STATS.map(([k]) => k as string);
+      patch = { ...patch, overlayShow: Array.isArray(patch.overlayShow) ? known.filter((k) => patch.overlayShow!.includes(k)) : settings.overlayShow };
+    }
+    if (patch.overlayPort !== undefined) {
+      const p = Number(patch.overlayPort);
+      if (!Number.isInteger(p) || p < 1024 || p > 65535) throw new Error('The port has to be a number from 1024 to 65535.');
+      patch = { ...patch, overlayPort: p };
+    }
     if (patch.priceAlert !== undefined) patch = { ...patch, priceAlert: (ALERT_STEPS as readonly number[]).includes(Number(patch.priceAlert)) ? Number(patch.priceAlert) : 0 };
     const next = { ...settings, ...patch };
     saveSettings(next);
@@ -576,6 +595,10 @@ function registerIpc() {
     if (patch.clientLog !== undefined) void leveling.start();
     if (patch.pobPath !== undefined) void character.start();
     if (patch.priceAlert !== undefined || patch.watchlist !== undefined || patch.league !== undefined) void checkPriceAlerts();
+    if (patch.overlay !== undefined || patch.overlayPort !== undefined) {
+      overlay.apply();
+      await new Promise((done) => setTimeout(done, 150)); // so a port that's in use is reported straight away
+    }
     updateStrip();
     for (const win of [panel, bar]) win.webContents.send('settings', state());
     return state();
@@ -673,6 +696,10 @@ function registerIpc() {
     leveling.run(action);
   });
   handle('find-log', () => leveling.start());
+  handle('endgame-tick', (_e, name: unknown, key: unknown, on: unknown) => {
+    if (typeof name !== 'string' || name.length > 60 || typeof key !== 'string' || !/^[\w:]{1,80}$/.test(key)) throw new Error('Not allowed');
+    leveling.tick(name, key, on === true);
+  });
   handle('get-checked', () => checked);
   handle('get-character', () => character.state());
   handle('refresh-character', () => character.refresh());
@@ -700,11 +727,25 @@ function registerIpc() {
     return compareItem(text);
   });
   handle('get-compared', () => compared);
+  // "I equipped this": the item last compared goes in one of the slots it was compared in.
+  handle('equip-compared', async (_e, at: unknown, slot: unknown) => {
+    if (!compared || compared.at !== at || !compared.slots.some((v) => v.slot === slot)) {
+      throw new Error('Compare the item again, then press this.');
+    }
+    await character.equip(checkSlot(slot), comparedText);
+  });
+  handle('unequip', (_e, slot: unknown) => character.equip(checkSlot(slot), undefined));
   handle('get-price-alerts', () => alerts.recent);
   handle('clear-checked', () => {
     checked = [];
     for (const win of [panel, strip]) if (!win.isDestroyed()) win.webContents.send('checked', checked);
   });
+  handle('overlay-status', () => ({ running: overlay.running(), problem: overlay.problem() }));
+  handle('get-builds', () => builds.state());
+  handle('add-build', (_e, text: unknown, name: unknown) =>
+    (typeof text === 'string' ? builds.add(text, typeof name === 'string' ? name : undefined) : { error: 'Paste a Path of Building code or a link to one.' }));
+  handle('remove-build', (_e, id: unknown) => (typeof id === 'string' ? builds.remove(id) : undefined));
+  handle('rename-build', (_e, id: unknown, name: unknown) => (typeof id === 'string' && typeof name === 'string' ? builds.rename(id, name) : undefined));
   handle('get-update', () => updates.get());
   handle('check-update', () => updates.check());
   handle('download-update', () => updates.download());
@@ -726,6 +767,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('will-quit', () => {
     globalShortcut.unregisterAll();
     character?.stop();
+    overlay?.stop();
   });
   app.on('window-all-closed', () => { /* stays in the tray */ });
 
@@ -753,6 +795,19 @@ if (!app.requestSingleInstanceLock()) {
       playing: () => leveling.state().leveling.character,
       send: (state) => { if (!panel.isDestroyed()) panel.webContents.send('character', state); },
     });
+    builds = createBuilds({
+      dataDir: app.getPath('userData'), luaDir, pobDir: () => character.state().pobDir,
+      userAgent: `ExileToolbelt2/${app.getVersion()} (+https://github.com/Physii/exile-toolbelt-2)`,
+      send: (state) => { if (!panel.isDestroyed()) panel.webContents.send('builds', state); },
+    });
+    overlay = createOverlay({
+      dir: __dirname, port: () => settings.overlayPort, enabled: () => settings.overlay,
+      state: () => {
+        const sheet = character.state().sheet;
+        return overlayState(leveling.state().leveling, sheet, settings.mainSkills[sheet?.character.name ?? ''], checked, Date.now());
+      },
+    });
+    overlay.apply();
     setUpBar();
     createBar();
     updates = createUpdates({

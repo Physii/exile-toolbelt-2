@@ -1,5 +1,5 @@
 // The Leveling tab, and the strip shown over the game. Both follow what the log says (src/main/leveling.ts).
-import { actAreas, areaName, clock, isHideout, isMap, mappingSession, nextAreas, type AreaData, type Leveling } from '../shared/client-log.ts';
+import { actAreas, areaName, clock, deathsSince, isHideout, isMap, mappingSession, nextAreas, type AreaData, type Leveling } from '../shared/client-log.ts';
 import type { LevelingState, Settings } from '../shared/types.ts';
 import { alertTitle, type PriceAlert } from '../shared/alerts.ts';
 import type { Checked } from '../shared/session.ts';
@@ -77,22 +77,6 @@ export function setupLeveling(getSettings: () => { clientLog: string; showStrip:
         a.name, el('span', { class: 'note' }, ` level ${a.level}${a.boss ? ' · boss' : ''}${a.waypoint ? ' · waypoint' : ''}`))));
     }
 
-    // Mapping: this session's maps, how fast, and each one's time.
-    // Loot is what was price-checked (Ctrl+D) during the session, each item counted for the map it came from.
-    const { loot, divine } = lootOf(checked);
-    const session = mappingSession(l.maps, Date.now(), loot);
-    $('lev-maps-box').hidden = !session;
-    if (session) {
-      $('lev-maps-sum').textContent = [`${session.count} map${session.count === 1 ? '' : 's'} ${session.active ? 'this session' : 'last session'}`,
-        session.perHour && `${session.perHour.toFixed(1)} an hour`, session.average && `${clock(session.average)} each`].filter(Boolean).join(' · ');
-      $('lev-maps-loot').textContent = session.loot > 0
-        ? `Loot ${priceText(session.loot, divine)}${session.lootPerHour ? `, ${priceText(session.lootPerHour, divine)} an hour` : ''}. It counts what you price-check while mapping.`
-        : 'Price-check your loot (hover it in game and press the price check hotkey) and its value adds up here.';
-      $('lev-maps').replaceChildren(...session.runs.slice(0, 8).map((m) => el('li', {}, areaName(m.id, data),
-        el('span', { class: 'note' }, ` level ${m.level}${m.took ? ` · ${clock(m.took)}` : ''}`),
-        m.loot > 0 ? el('span', { class: 'lev-loot' }, ` ${priceText(m.loot, divine)}`) : undefined)));
-    }
-
     // Your note for this area. Don't replace what's being typed.
     $('lev-note-box').hidden = !id;
     if (id && (id !== noteFor || !typing)) {
@@ -105,6 +89,10 @@ export function setupLeveling(getSettings: () => { clientLog: string; showStrip:
     const run = runTime(l, Date.now());
     $('lev-clock').textContent = run ? clock(run.total) : 'Not started';
     $('lev-clock').classList.toggle('done', !!run?.finished);
+    // Deaths this run: the character's own, from the log.
+    const died = l.run && l.character ? deathsSince({ name: l.character.name, deaths: l.deaths }, l.run.start, l.run.end) : 0;
+    $('lev-deaths').hidden = !l.run;
+    $('lev-deaths').textContent = `${died} death${died === 1 ? '' : 's'} this run`;
     $('lev-splits').replaceChildren(...(run?.splits ?? []).map((s) => el('tr', { class: s.open ? 'open' : undefined },
       el('th', {}, actName(s.act)), el('td', {}, clock(s.took)))));
     ($('lev-finish') as HTMLButtonElement).disabled = !run || run.finished;
@@ -193,8 +181,9 @@ export function setupStrip() {
     const mapping = isMap(l.area.id, data) || isHideout(l.area.id);
     // While mapping: maps and loot so far. Any time: a price alert from the last 15 minutes.
     const { loot, divine } = lootOf(checked);
-    const session = mapping ? mappingSession(l.maps, Date.now(), loot) : undefined;
+    const session = mapping ? mappingSession(l.maps, Date.now(), loot, { name: l.character?.name, deaths: l.deaths, levels: l.levels }) : undefined;
     const profit = session?.active && [`${session.count} map${session.count === 1 ? '' : 's'}`,
+      session.deaths > 0 && `${session.deaths} death${session.deaths === 1 ? '' : 's'}`,
       session.loot > 0 && `loot ${priceText(session.loot, divine)}`,
       session.loot > 0 && session.lootPerHour && `${priceText(session.lootPerHour, divine)} an hour`].filter(Boolean).join(' · ');
     const alert = alerts.find((a) => Date.now() - a.at < 15 * 60_000);

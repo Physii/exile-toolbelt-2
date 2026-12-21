@@ -10,12 +10,13 @@ import readline from 'node:readline';
 import { damageOf, mainSkill, makeSheet, readGear, type CharacterSheet, type CharacterState, type PobResult } from '../shared/character.ts';
 import { judge, type Comparison, type PobCompare } from '../shared/compare.ts';
 import { affixRefs, type Edit, type ItemMods, type Playing, type Tried } from '../shared/workbench.ts';
+import { EQUIP_SLOTS, withEquipped, type Equipped } from '../shared/equip.ts';
 
 const RESPONSE = 'poe_api_response.json';
 const EXE = 'Path of Building-PoE2.exe';
 
 /** Where the bundled LuaJIT and script are: beside the app when installed, in static/pob while developing. */
-const luaDir = () => (app.isPackaged ? path.join(process.resourcesPath, 'pob') : path.join(app.getAppPath(), 'static', 'pob'));
+export const luaDir = () => (app.isPackaged ? path.join(process.resourcesPath, 'pob') : path.join(app.getAppPath(), 'static', 'pob'));
 
 export const defaultPobDir = () => path.join(app.getPath('appData'), 'Path of Building Community (PoE2)');
 const isPob = (dir: string) => ['Launch.lua', 'lua51.dll', path.join('Modules', 'Main.lua')].every((f) => fs.existsSync(path.join(dir, f)));
@@ -74,12 +75,17 @@ export function createCharacter(options: {
   /** What PoB works out: the saved character at the level the game's log says it is now. */
   const runChar = path.join(options.dataDir, 'character-run.json');
   const savedSheet = path.join(options.dataDir, 'character-sheet.json');
+  /** Items equipped in Toolbelt since the last import ("I equipped this"). */
+  const equippedFile = path.join(options.dataDir, 'equipped.json');
+  let equipped: Equipped | undefined;
+  try { equipped = JSON.parse(fs.readFileSync(equippedFile, 'utf8')) as Equipped; } catch { /* none */ }
   let state: CharacterState = { working: false };
   try {
     state.sheet = JSON.parse(fs.readFileSync(savedSheet, 'utf8')) as CharacterSheet;
     // Sheets saved by older versions lack some of the gear's details, which come straight from GGG's data.
     const char = JSON.parse(fs.readFileSync(savedChar, 'utf8')).character;
-    if (char?.equipment) state.sheet.gear = readGear(char.equipment);
+    const current = equipped && equipped.name === char?.name && equipped.importedAt === fs.statSync(savedChar).mtimeMs ? equipped : undefined;
+    if (char?.equipment) state.sheet.gear = withEquipped(readGear(char.equipment), current);
   } catch { /* nothing imported yet */ }
   let watching: string | undefined;
   /** The character and level last worked out because the game's log said so. */
@@ -98,8 +104,14 @@ export function createCharacter(options: {
     const playing = options.playing?.();
     return playing && playing.name === char?.name && playing.level > (char?.level ?? 0) ? playing.level : char?.level;
   };
+  /** The items equipped in Toolbelt, if they were equipped on this import of this character. */
+  const equippedOn = (char: any, importedAt: number) =>
+    (equipped && equipped.name === char?.name && equipped.importedAt === importedAt && Object.keys(equipped.items).length ? equipped : undefined);
+  const importedAtNow = async () => (await fs.promises.stat(savedChar)).mtimeMs;
   async function writeRunChar(char: any) {
-    await fs.promises.writeFile(runChar, JSON.stringify({ character: { ...char, level: levelNow(char) } }));
+    const items = equippedOn(char, await importedAtNow().catch(() => 0))?.items ?? {};
+    const equip = Object.fromEntries(Object.entries(items).map(([slot, { text }]) => [slot, text]));
+    await fs.promises.writeFile(runChar, JSON.stringify({ character: { ...char, level: levelNow(char) }, toolbelt: { equip } }));
   }
 
   /** Runs PoB on the saved character. A request while it's running runs once more after it. */
@@ -141,8 +153,13 @@ export function createCharacter(options: {
     } else {
       // If GGG's character data changes shape, say so rather than stay on "Working it out" for good.
       try {
-        const importedAt = (await fs.promises.stat(savedChar)).mtimeMs;
+        const importedAt = await importedAtNow();
         const sheet = makeSheet(char, result, importedAt, Date.now(), importedLevel);
+        const items = equippedOn(char, importedAt)?.items;
+        if (items) {
+          sheet.gear = withEquipped(sheet.gear, equippedOn(char, importedAt));
+          sheet.equipped = Object.fromEntries(Object.entries(items).map(([slot, { at }]) => [slot, at]));
+        }
         await fs.promises.writeFile(savedSheet, JSON.stringify(sheet)).catch((err) => console.error(err));
         stopComparing(); // it has the old character loaded
         publish({ working: false, sheet });
@@ -244,8 +261,28 @@ export function createCharacter(options: {
   /** The mods of the item in a slot, as GGG's data names them, for PoB to find in its own mod data. */
   async function affixesIn(slot: string) {
     const char = JSON.parse(await fs.promises.readFile(savedChar, 'utf8')).character;
+    // An item equipped in Toolbelt has no mod ids from GGG. PoB works them out from its lines.
+    if (equippedOn(char, await importedAtNow())?.items[slot]) return [];
     const item = (char?.equipment ?? []).find((e: any) => e.inventoryId === slot);
     return item ? affixRefs(item) : undefined;
+  }
+
+  /** Puts an item, as the game copied it, in a slot of Toolbelt's copy of the character, or takes it out again. */
+  async function equip(slot: string, text: string | undefined) {
+    if (!EQUIP_SLOTS.includes(slot)) throw new Error('Not allowed');
+    let char: any;
+    try {
+      char = JSON.parse(await fs.promises.readFile(savedChar, 'utf8')).character;
+    } catch {
+      throw new Error('Import your character in Path of Building first.');
+    }
+    const importedAt = await importedAtNow();
+    const items = { ...(equippedOn(char, importedAt)?.items ?? {}) };
+    if (text) items[slot] = { text, at: Date.now() }; else delete items[slot];
+    equipped = { name: char.name, importedAt, items };
+    await fs.promises.writeFile(equippedFile, JSON.stringify(equipped));
+    stopComparing();
+    await calculate();
   }
 
   /** The item in a slot: its mods with their tier and roll, and the mods its base can roll. */
@@ -299,6 +336,11 @@ export function createCharacter(options: {
     if (saved === text && state.sheet) return;
     await fs.promises.mkdir(options.dataDir, { recursive: true });
     await fs.promises.writeFile(savedChar, text);
+    // A new import has the gear as it is in game, so what was equipped in Toolbelt goes.
+    if (equipped) {
+      equipped = undefined;
+      await fs.promises.rm(equippedFile, { force: true });
+    }
     await calculate();
   }
 
@@ -345,6 +387,7 @@ export function createCharacter(options: {
     },
     refresh: () => calculate(),
     compare,
+    equip,
     itemMods,
     tryItem,
     /** The game's log says the character levelled up: work it out again at the new level, once for each level. */

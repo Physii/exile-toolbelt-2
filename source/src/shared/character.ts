@@ -8,6 +8,10 @@ export interface PobResult {
   character?: { name: string; league?: string; level?: number; class?: string; ascendancy?: string };
   stats?: Record<string, number>;
   skills?: PobSkill[];
+  /** The allocated keystones. */
+  keystones?: string[];
+  /** The unique items worn. */
+  uniques?: string[];
 }
 
 export interface PobSkill {
@@ -73,6 +77,11 @@ export interface CharacterSheet {
    * up, and Toolbelt works it out at that level, with the gear, gems and passive tree from the import.
    */
   importedLevel?: number;
+  /** Slots with an item equipped in Toolbelt since the import ("I equipped this"), and when. */
+  equipped?: Record<string, number>;
+  keystones?: string[];
+  /** The unique items worn, from PoB (sheets from older versions lack it). */
+  uniques?: string[];
 }
 
 export interface CharacterState {
@@ -242,6 +251,8 @@ export function makeSheet(char: any, result: PobResult, importedAt: number, now:
     pob: result.pob ?? '',
     importedAt, calculatedAt: now,
     importedLevel: importedLevel ?? char.level,
+    keystones: result.keystones ?? [],
+    uniques: result.uniques,
   };
 }
 

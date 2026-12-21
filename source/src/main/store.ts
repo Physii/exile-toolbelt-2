@@ -22,6 +22,11 @@ const DEFAULTS: Settings = {
   pobPath: '',
   mainSkills: {},
   barShown: false,
+  overlay: false,
+  overlayPort: 41425,
+  overlayShow: ['level', 'dps', 'maps', 'loot', 'deaths', 'time'],
+  overlayLayout: 'row',
+  setupDone: false,
 };
 
 const file = () => path.join(app.getPath('userData'), 'settings.json');

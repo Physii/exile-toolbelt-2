@@ -1,4 +1,4 @@
-// Saves pictures of the Character, Market, Tools, Regex, Notes and Settings tabs to tests/shots, using hidden windows and a stand-in for the rest of
+// Saves pictures of the Character, Builds, Market, Endgame, Tools, Regex, Notes, Settings and setup pages to tests/shots, using hidden windows and a stand-in for the rest of
 // the app. Safe to run while playing. Run with Electron: npm run shots
 import { app, BrowserWindow } from 'electron';
 import assert from 'node:assert/strict';
@@ -40,6 +40,7 @@ const glovesMods = {
 async function main() {
   const regexData = fs.readFileSync('dist/regex-data.json', 'utf8');
   const sheet = fs.readFileSync('tests/fixtures/character-sheet.json', 'utf8');
+  const buildSummary = fs.readFileSync('tests/fixtures/build-summary.json', 'utf8');
   const preload = path.join(app.getPath('userData'), 'preload.cjs');
   fs.writeFileSync(preload, `
     const { contextBridge } = require('electron');
@@ -47,9 +48,12 @@ async function main() {
       quickBar: [{ name: "Check'ms", searches: [{ name: 'Mapping', text: '"rarity: rare" !corrupted' }, { name: 'Breach tablets', text: 'breach' }] },
         { name: 'Rolling', searches: [{ name: 'Waystone drops', text: '"waystones found.*1[0-9]%"' }, { name: 'Far too long', text: 'x'.repeat(260) }] }, { name: 'Cards', searches: [] }],
       links: [{ name: 'My crafting guide', text: 'https://example.com/' }], watchlist: [{ type: 'Currency', name: 'Mirror Shard' }],
-      clientLog: '', showStrip: false, pobPath: '', mainSkills: {}, priceAlert: 10 };
+      clientLog: '', showStrip: false, pobPath: '', mainSkills: {}, priceAlert: 10, setupDone: true,
+      overlay: false, overlayPort: 41425, overlayShow: ['level', 'dps', 'maps', 'loot', 'deaths', 'time'], overlayLayout: 'row' };
     const ago = (minutes) => Date.now() - minutes * 60000;
     let character = { pobDir: 'C:/PoB', working: false, sheet: ${sheet} };
+    // A public Ice Shot Deadeye build (pob.codes), as Path of Building worked it out.
+    let builds = { builds: [{ id: 'b1', name: 'Ice Shot Deadeye', source: 'https://pob.codes/b/1Z9BxzivEci', addedAt: Date.now() - 90 * 60000, summary: ${buildSummary} }] };
     const nothing = async () => {};
     const data = ${regexData};
     const search = (target, picks = {}, filters = {}) => JSON.stringify({ target, need: 'any', picks, filters, extra: '' });
@@ -93,14 +97,22 @@ async function main() {
       onTools: (f) => { on.tools = f; }, onShowTab: nothing,
       areaData: async () => ({ source: '', areas: {} }), getLeveling: async () => ({ leveling: { area: { id: 'HideoutCanal', level: 65, at: ago(1) }, character: { name: 'Kiwi', className: 'Huntress', level: 81 },
         recent: [{ id: 'HideoutCanal', at: ago(1) }, { id: 'MapSinkhole', at: ago(12) }], visited: {},
-        maps: [{ id: 'MapSinkhole', level: 79, seed: 1, at: ago(25) }, { id: 'MapBloomingField', level: 80, seed: 2, at: ago(12) }] }, notes: {} }),
+        maps: [{ id: 'MapSinkhole', level: 79, seed: 1, at: ago(25) }, { id: 'MapBloomingField', level: 80, seed: 2, at: ago(12) }],
+        deaths: [{ name: 'Kiwi', at: ago(15) }, { name: 'Rook', at: ago(14) }], levels: [{ name: 'Kiwi', className: 'Huntress', level: 81, at: ago(8) }],
+        progress: { Kiwi: { seen: { G_Endgame_Town: { at: ago(600), level: 65 }, Sanctum_1: { at: ago(900), level: 22 }, MapUberBoss_Monolith: { at: ago(100), level: 74 } },
+          maps: { MapSinkhole: 3, MapBloomingField: 2, MapHive: 1 }, highest: 80, classes: ['Huntress', 'Amazon'] } } },
+        notes: {}, logPath: 'C:/Games/Path of Exile 2/logs/Client.txt', ticks: { Kiwi: { ascend2: ago(500) } } }),
+      findLog: nothing, endgameTick: nothing, equipCompared: nothing, unequip: nothing,
+      overlayStatus: async () => ({ running: false }),
+      getBuilds: async () => builds, onBuilds: (f) => { on.builds = f; }, addBuild: async () => ({ error: 'Not in the pictures.' }),
+      removeBuild: nothing, renameBuild: nothing,
       onLeveling: () => {}, getChecked: async () => [
         { name: 'Divine Orb', rarity: 'Currency', each: 180, stack: 3, divine: 180, at: ago(20) },
         { name: 'Headhunter', base: 'Heavy Belt', rarity: 'Unique', each: 4100, stack: 1, divine: 180, at: ago(5) },
         { name: 'Orb of Alchemy', rarity: 'Currency', each: 0.4, stack: 18, divine: 180, at: ago(40) },
       ], onChecked: () => {}, clearChecked: async () => {},
       getPriceAlerts: async () => [{ name: 'Mirror Shard', from: 5600, to: 6349, at: ago(4), divine: 122 }], onPriceAlerts: () => {}, saveSettings: async (patch) => { Object.assign(settings, patch); return { settings, failedHotkeys: [] }; },
-      getCharacter: async () => character, onCharacter: (f) => { on.character = f; }, refreshCharacter: nothing, openPob: nothing,
+      getCharacter: async () => character, onCharacter: (f) => { (on.character ??= []).push(f); }, refreshCharacter: nothing, openPob: nothing,
       findCharacter: async () => character, choosePob: nothing,
       compareItem: async () => (${JSON.stringify(bowCompared)}),
       characterMods: async () => (${JSON.stringify(glovesMods)}),
@@ -123,8 +135,9 @@ async function main() {
       }, getCompared: async () => undefined, onCompared: (f) => { on.compared = f; },
     });
     contextBridge.exposeInMainWorld('fake', { online: () => { online = true; }, tools: (s) => on.tools(s), compared: (c) => on.compared(c),
-      noCharacter: () => { character = { working: false, problem: "Couldn't find Path of Building (PoE2). Install it, or if you have it, open it or press Find it below." }; on.character(character); },
-      waiting: (hint) => { character = { working: false, pobDir: 'D:\\\\Games\\\\PoB2', hint }; on.character(character); } });`);
+      noCharacter: () => { character = { working: false, problem: "Couldn't find Path of Building (PoE2). Install it, or if you have it, open it or press Find it below." }; on.character.forEach((f) => f(character)); },
+      imported: () => { character = { pobDir: 'C:/PoB', working: false, sheet: ${sheet} }; on.character.forEach((f) => f(character)); },
+      waiting: (hint) => { character = { working: false, pobDir: 'D:\\\\Games\\\\PoB2', hint }; on.character.forEach((f) => f(character)); } });`);
   const win = new BrowserWindow({
     show: false, width: 1120, height: 740, frame: false, useContentSize: true,
     webPreferences: { preload, offscreen: true, contextIsolation: true, sandbox: true },
@@ -239,9 +252,26 @@ async function main() {
   await shot('market-watchlist');
   await run(`document.querySelector('[data-tab=leveling]').click()`);
   await sleep(300);
-  // Divine Orbs from the first map and Headhunter from the second; the Alchemy was before the session.
-  assert.match(await run(`document.getElementById('lev-maps-loot').innerText`), /^Loot 25\.8 div, 6\d\.\d div an hour\./);
-  await shot('leveling-loot');
+  await shot('leveling');
+  await run(`document.querySelector('[data-tab=endgame]').click()`);
+  await sleep(300);
+  // Divine Orbs from the first map and Headhunter from the second; the Alchemy was before the session. One death is Kiwi's.
+  const session = await run(`document.getElementById('eg-session').innerText`);
+  assert.match(session, /Loot\s+25\.8 div\s+6\d\.\d div an hour/, session);
+  assert.match(session, /Deaths\s+1\b/, session);
+  assert.match(await run(`document.getElementById('eg-list').innerText`), /Pinnacle bosses/);
+  await shot('endgame');
+  assert.equal(await run(`document.documentElement.scrollWidth <= innerWidth`), true);
+  console.log('ok: the Endgame tab shows the session\'s loot and deaths, and the checklist');
+  await run(`fake.imported()`);
+  await run(`document.querySelector('[data-tab=builds]').click()`);
+  await sleep(300);
+  const compared = await run(`[...document.querySelectorAll('.bc-table tbody tr')].map((r) => r.innerText.replace(/\\s+/g, ' '))`);
+  assert.ok(compared.some((r) => /^Life [\d,]+ 2,161 /.test(r)), compared.join(' / '));
+  assert.match(await run(`document.getElementById('bc-list').innerText`), /Ice Shot Deadeye/);
+  await shot('builds');
+  assert.equal(await run(`document.documentElement.scrollWidth <= innerWidth`), true);
+  console.log(`ok: the Builds tab puts a build next to the character, ${compared.length} rows`);
   await run(`document.querySelector('[data-tab=tools]').click()`);
   await shot('tools-start');
   await run(`fake.tools({ active: 'craft', open: ['craft', 'wiki', 'lookup:sites', 'page:1'], url: 'https://www.craftofexile.com/',
@@ -286,6 +316,12 @@ async function main() {
   await shot('notes-search');
   await run(`document.querySelector('[data-tab=settings]').click()`);
   await shot('settings-new');
+  await run(`document.getElementById('run-setup').click()`);
+  await sleep(400);
+  assert.match(await run(`document.getElementById('setup-steps').innerText`), /The game's log Done[\s\S]*League[\s\S]*Hotkeys/);
+  await shot('setup');
+  assert.equal(await run(`document.documentElement.scrollWidth <= innerWidth`), true);
+  console.log('ok: Settings opens the setup page again');
 
   // The strip over the game, in the hideout during a mapping session, with a price alert.
   const stripWin = new BrowserWindow({
@@ -296,7 +332,7 @@ async function main() {
   await stripWin.loadFile(path.resolve('dist/index.html'), { hash: 'strip' });
   await sleep(800);
   const stripText = await stripWin.webContents.executeJavaScript(`document.getElementById('strip').innerText`);
-  assert.match(stripText, /2 maps · loot 25\.8 div · 6\d\.\d div an hour/, stripText);
+  assert.match(stripText, /2 maps · 1 death · loot 25\.8 div · 6\d\.\d div an hour/, stripText);
   assert.match(stripText, /Mirror Shard up 13%: 45\.9 div to 52 div/, stripText);
   fs.writeFileSync('tests/shots/strip-mapping.png', (await stripWin.webContents.capturePage()).toPNG());
 

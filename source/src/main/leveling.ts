@@ -3,22 +3,31 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  applyLog, emptyLeveling, logCandidates, readLogLine, steamLibraries, type Leveling, type LogEvent, type AreaData,
+  applyLog, emptyLeveling, logCandidates, noteProgress, readLogLine, steamLibraries, type Leveling, type LogEvent, type AreaData,
 } from '../shared/client-log.ts';
 import type { LevelingState } from '../shared/types.ts';
 
 /** How much of the end of the log to read at start, to know the current area and level. */
 const TAIL = 512 * 1024;
 
-interface Saved { leveling: Leveling; notes: Record<string, string>; lastAt: number }
+interface Saved {
+  leveling: Leveling; notes: Record<string, string>; lastAt: number;
+  /** The endgame checklist's ticks, by character name and check. */
+  ticks: Record<string, Record<string, number>>;
+  /** The whole log has been read once for endgame progress, from before Toolbelt kept track. */
+  scanned?: boolean;
+}
 
 export function createLeveling(options: {
   dataFile: string; areas: () => AreaData; chosenPath: () => string; send: (state: LevelingState) => void;
 }) {
-  let saved: Saved = { leveling: emptyLeveling(), notes: {}, lastAt: 0 };
+  let saved: Saved = { leveling: emptyLeveling(), notes: {}, lastAt: 0, ticks: {} };
   try {
     const read = JSON.parse(fs.readFileSync(options.dataFile, 'utf8'));
-    saved = { leveling: { ...emptyLeveling(), ...read.leveling }, notes: read.notes ?? {}, lastAt: read.lastAt ?? 0 };
+    saved = {
+      leveling: { ...emptyLeveling(), ...read.leveling }, notes: read.notes ?? {}, lastAt: read.lastAt ?? 0,
+      ticks: read.ticks ?? {}, scanned: read.scanned === true,
+    };
   } catch { /* first start */ }
   let logPath: string | undefined;
   let problem: string | undefined;
@@ -27,7 +36,7 @@ export function createLeveling(options: {
   let timer: NodeJS.Timeout | undefined;
   let reading = false;
 
-  const state = (): LevelingState => ({ logPath, problem, leveling: saved.leveling, notes: saved.notes });
+  const state = (): LevelingState => ({ logPath, problem, leveling: saved.leveling, notes: saved.notes, ticks: saved.ticks });
   const save = () => fs.promises.writeFile(options.dataFile, JSON.stringify(saved)).catch((err) => console.error(err));
   const publish = () => options.send(state());
 
@@ -84,6 +93,45 @@ export function createLeveling(options: {
     }
   }
 
+  /**
+   * Once: reads the whole log for endgame progress (arenas, trials, maps, ascendancy), up to where Toolbelt had already
+   * read it, so the checklist knows what happened before this version. Later lines come in the usual way.
+   */
+  async function scanHistory(file: string) {
+    if (saved.scanned) return;
+    const until = saved.lastAt;
+    let progress = {};
+    let character: string | undefined;
+    const handle = await fs.promises.open(file, 'r');
+    try {
+      const { size } = await handle.stat();
+      let rest = '';
+      for (let at = 0; at < size; at += 4 * 1024 * 1024) {
+        const length = Math.min(4 * 1024 * 1024, size - at);
+        const buffer = Buffer.alloc(length);
+        await handle.read(buffer, 0, length, at);
+        const lines = (rest + buffer.toString('utf8')).split(/\r?\n/);
+        rest = lines.pop() ?? '';
+        const events = lines.map(readLogLine).filter((e): e is LogEvent => !!e && e.at <= until && e.kind !== 'death');
+        ({ progress, character } = noteProgress(progress, character, events, options.areas()));
+      }
+    } finally {
+      await handle.close();
+    }
+    // What the usual reading found since, on top of the history.
+    const merged = { ...progress } as NonNullable<Leveling['progress']>;
+    for (const [name, p] of Object.entries(saved.leveling.progress ?? {})) {
+      const old = merged[name];
+      merged[name] = old ? {
+        seen: { ...old.seen, ...p.seen }, maps: { ...old.maps, ...p.maps },
+        highest: Math.max(old.highest ?? 0, p.highest ?? 0) || undefined, classes: [...new Set([...old.classes, ...p.classes])],
+      } : p;
+    }
+    saved = { ...saved, scanned: true, leveling: { ...saved.leveling, progress: merged } };
+    void save();
+    publish();
+  }
+
   async function start() {
     clearInterval(timer);
     logPath = await find();
@@ -104,10 +152,19 @@ export function createLeveling(options: {
     partial = '';
     publish();
     timer = setInterval(() => void poll(), 1000);
+    void scanHistory(logPath).catch((err) => console.error(err));
   }
 
   return {
     start, state,
+    /** Ticks or unticks a check on the endgame checklist (src/shared/endgame.ts). */
+    tick(name: string, key: string, on: boolean) {
+      const mine = { ...(saved.ticks[name] ?? {}) };
+      if (on) mine[key] = Date.now(); else delete mine[key];
+      saved = { ...saved, ticks: { ...saved.ticks, [name]: mine } };
+      void save();
+      publish();
+    },
     setNote(area: string, text: string) {
       const notes = { ...saved.notes };
       if (text.trim()) notes[area] = text; else delete notes[area];

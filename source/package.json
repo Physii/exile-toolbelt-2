@@ -26,7 +26,9 @@
     "character": "npm run build && node tests/character.mjs",
     "character:exe": "node tests/character.mjs \"release/win-unpacked/Exile Toolbelt 2.exe\"",
     "hotkeys": "npm run build && node tests/hotkeys.mjs",
-    "hotkeys:exe": "node tests/hotkeys.mjs \"release/win-unpacked/Exile Toolbelt 2.exe\""
+    "hotkeys:exe": "node tests/hotkeys.mjs \"release/win-unpacked/Exile Toolbelt 2.exe\"",
+    "builds": "npm run build && node tests/builds.mjs",
+    "builds:exe": "node tests/builds.mjs \"release/win-unpacked/Exile Toolbelt 2.exe\""
   },
   "devDependencies": {
     "@fontsource/alegreya": "^5.3.0",

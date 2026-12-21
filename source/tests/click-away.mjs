@@ -49,7 +49,7 @@ async function focus(hwnd) {
 }
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'toolbelt-away-'));
-fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ hotkeys: { panel: '', check: '', wiki: '' } }));
+fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ hotkeys: { panel: '', check: '', wiki: '' }, setupDone: true }));
 const title = `Toolbelt focus test ${process.pid}`;
 const other = spawn('powershell', ['-NoProfile', '-STA', '-Command',
   `Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = '${title}'; $f.Width = 300; $f.Height = 200; [Windows.Forms.Application]::Run($f)`],

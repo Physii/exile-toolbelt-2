@@ -280,6 +280,30 @@ export function setupCharacter(getSettings: () => { pobPath: string; mainSkills:
     $('char-attributes').textContent = `Strength ${whole(s.Str)}, Dexterity ${whole(s.Dex)}, Intelligence ${whole(s.Int)}`;
 
     renderDoll(sheet);
+    renderEquipped(sheet);
+  };
+
+  /** Items equipped in Toolbelt since the import, each with a way back to the imported one. */
+  const renderEquipped = (sheet: CharacterSheet) => {
+    const slots = Object.keys(sheet.equipped ?? {});
+    const box = $('char-equipped');
+    box.hidden = !slots.length;
+    if (!slots.length) return;
+    const bySlot = new Map(sheet.gear.map((g) => [g.slot, g]));
+    box.replaceChildren(
+      el('h3', {}, 'Equipped in Toolbelt'),
+      el('ul', { class: 'equipped-list' }, ...slots.map((slot) => {
+        const status = el('span', { class: 'note' });
+        const undo = el('button', {
+          type: 'button', class: 'plain',
+          onclick: async () => {
+            undo.disabled = true;
+            try { await api.unequip(slot); } catch (err) { status.textContent = errorText(err); undo.disabled = false; }
+          },
+        }, 'Undo');
+        return el('li', {}, el('span', {}, `${slotName(slot)}: `, el('b', {}, bySlot.get(slot)?.name ?? '')), undo, status);
+      })),
+      el('p', { class: 'note' }, 'These count in every number here. Importing in Path of Building again replaces them with the gear as it is in game.'));
   };
 
   const renderDoll = (sheet: CharacterSheet) => {
@@ -296,6 +320,7 @@ export function setupCharacter(getSettings: () => { pobPath: string; mainSkills:
       const box = slotBox(id, area, bySlot.get(id), verdicts.get(id));
       if (bySlot.has(id)) box.classList.add('pickable');
       if (bench.slot === id) box.classList.add('picked');
+      if (sheet.equipped?.[id]) box.append(el('span', { class: 'slot-equipped', title: 'Equipped in Toolbelt, since your last import' }, 'Toolbelt'));
       return box;
     }));
     bench.renderFinder($('char-upgrades'));

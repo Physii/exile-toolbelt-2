@@ -66,7 +66,7 @@ const stamp = (d = new Date()) => `${d.getFullYear()}/${String(d.getMonth() + 1)
 const levelLine = (name, cls, level) => `${stamp()} 818450156 3ef23181 [INFO Client 2628] : ${name} (${cls}) is now level ${level}\r\n`;
 const LEVEL = response.character.level + 3;
 fs.writeFileSync(clientLog, levelLine(response.character.name, response.character.class, LEVEL));
-fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ hotkeys: { panel: '', check: '', wiki: '' }, clientLog }));
+fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ hotkeys: { panel: '', check: '', wiki: '' }, clientLog, setupDone: true }));
 const before = snapshot(POB);
 const luajitsBefore = luajits();
 const exe = process.argv[2];

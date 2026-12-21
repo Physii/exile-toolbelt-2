@@ -36,6 +36,7 @@ const api: Api = {
   setZoneNote: (area, text) => ipcRenderer.invoke('zone-note', area, text),
   levelingRun: (action) => ipcRenderer.invoke('leveling-run', action),
   findLog: () => ipcRenderer.invoke('find-log'),
+  endgameTick: (name, key, on) => ipcRenderer.invoke('endgame-tick', name, key, on),
   onLeveling: on('leveling'),
   getChecked: () => ipcRenderer.invoke('get-checked'),
   getCharacter: () => ipcRenderer.invoke('get-character'),
@@ -48,6 +49,8 @@ const api: Api = {
   onCharacter: on('character'),
   compareItem: (text) => ipcRenderer.invoke('compare-item', text),
   getCompared: () => ipcRenderer.invoke('get-compared'),
+  equipCompared: (at, slot) => ipcRenderer.invoke('equip-compared', at, slot),
+  unequip: (slot) => ipcRenderer.invoke('unequip', slot),
   onCompared: on('compared'),
   clearChecked: () => ipcRenderer.invoke('clear-checked'),
   onChecked: on('checked'),
@@ -64,6 +67,12 @@ const api: Api = {
   onTools: on('tools-state'),
   onShowTab: on('show-tab'),
   onCheck: on('check'),
+  overlayStatus: () => ipcRenderer.invoke('overlay-status'),
+  getBuilds: () => ipcRenderer.invoke('get-builds'),
+  addBuild: (text, name) => ipcRenderer.invoke('add-build', text, name),
+  removeBuild: (id) => ipcRenderer.invoke('remove-build', id),
+  renameBuild: (id, name) => ipcRenderer.invoke('rename-build', id, name),
+  onBuilds: on('builds'),
 };
 
 contextBridge.exposeInMainWorld('toolbelt', api);

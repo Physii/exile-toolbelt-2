@@ -1,0 +1,216 @@
+{
+ "class": "Ranger",
+ "ascendancy": "Deadeye",
+ "level": 85,
+ "stats": {
+  "Life": 2161,
+  "EnergyShield": 0,
+  "TotalEHP": 8592.78,
+  "Mana": 615,
+  "Spirit": 130,
+  "Armour": 0,
+  "Evasion": 11426,
+  "BlockChance": 0,
+  "FireResist": 43,
+  "ColdResist": 43,
+  "LightningResist": 43,
+  "ChaosResist": 24,
+  "EffectiveMovementSpeedMod": 1.43
+ },
+ "skills": [
+  {
+   "attack": true,
+   "crit": 5,
+   "critMulti": 2,
+   "dot": 0,
+   "dps": 66534.46748803,
+   "gems": [
+    {
+     "level": 20,
+     "name": "Ice Shot",
+     "quality": 0,
+     "support": false
+    },
+    {
+     "level": 1,
+     "name": "Elemental Armament II",
+     "quality": 0,
+     "support": true
+    },
+    {
+     "level": 1,
+     "name": "Ice Bite II",
+     "quality": 0,
+     "support": true
+    },
+    {
+     "level": 1,
+     "name": "Projectile Deceleration II",
+     "quality": 0,
+     "support": true
+    },
+    {
+     "level": 1,
+     "name": "Fork",
+     "quality": 0,
+     "support": true
+    },
+    {
+     "level": 1,
+     "name": "Rapid Attacks II",
+     "quality": 0,
+     "support": true
+    }
+   ],
+   "group": 1,
+   "hitChance": 100,
+   "hitDps": 66534.46748803,
+   "label": "PACKS: main attack. SET 1",
+   "manaCost": 62,
+   "manaPerSecond": 141.9552,
+   "minion": false,
+   "name": "Ice Shot",
+   "part": 1,
+   "speed": 2.2896,
+   "spell": false
+  },
+  {
+   "attack": true,
+   "crit": 5,
+   "critMulti": 2,
+   "dot": 0,
+   "dps": 38360.488131633,
+   "gems": [
+    {
+     "level": 19,
+     "name": "Bow Shot",
+     "quality": 0,
+     "support": false
+    }
+   ],
+   "group": 11,
+   "hitChance": 100,
+   "hitDps": 38360.488131633,
+   "label": "Bow Shot",
+   "manaCost": 0,
+   "manaPerSecond": 0,
+   "minion": false,
+   "name": "Bow Shot",
+   "part": 1,
+   "slot": "Weapon 1",
+   "speed": 2.244,
+   "spell": false
+  },
+  {
+   "attack": true,
+   "cooldown": 0.165,
+   "crit": 5,
+   "critMulti": 2,
+   "dot": 0,
+   "dps": 33629.57136,
+   "gems": [
+    {
+     "level": 20,
+     "name": "Ice-Tipped Arrows",
+     "quality": 0,
+     "support": false
+    },
+    {
+     "level": 1,
+     "name": "Magnified Area II",
+     "quality": 0,
+     "support": true
+    },
+    {
+     "level": 1,
+     "name": "Elemental Armament II",
+     "quality": 0,
+     "support": true
+    },
+    {
+     "level": 1,
+     "name": "Short Fuse I",
+     "quality": 0,
+     "support": true
+    },
+    {
+     "level": 1,
+     "name": "Longshot II",
+     "quality": 0,
+     "support": true
+    }
+   ],
+   "group": 4,
+   "hitChance": 100,
+   "hitDps": 33629.57136,
+   "label": "RARES: extra cold fragments. SET 1",
+   "manaCost": 0,
+   "manaPerSecond": 0,
+   "minion": false,
+   "name": "Ice Fragments",
+   "part": 2,
+   "speed": 2.244,
+   "spell": false
+  },
+  {
+   "attack": true,
+   "crit": 5,
+   "critMulti": 2,
+   "dot": 0,
+   "dps": 18102.017604769,
+   "gems": [
+    {
+     "level": 20,
+     "name": "Snipe",
+     "quality": 0,
+     "support": false
+    },
+    {
+     "level": 1,
+     "name": "Elemental Armament II",
+     "quality": 0,
+     "support": true
+    },
+    {
+     "level": 1,
+     "name": "Concentrated Area",
+     "quality": 0,
+     "support": true
+    },
+    {
+     "level": 1,
+     "name": "Elemental Focus",
+     "quality": 0,
+     "support": true
+    },
+    {
+     "level": 1,
+     "name": "Window of Opportunity II",
+     "quality": 0,
+     "support": true
+    },
+    {
+     "level": 1,
+     "name": "Projectile Deceleration II",
+     "quality": 0,
+     "support": true
+    }
+   ],
+   "group": 2,
+   "hitChance": 100,
+   "hitDps": 18102.017604769,
+   "label": "BOSS: release at the perfect moment on a FROZEN target. SET 1",
+   "manaCost": 0,
+   "manaPerSecond": 168.70229007634,
+   "minion": false,
+   "name": "Snipe",
+   "part": 1,
+   "speed": 1.0098,
+   "spell": false
+  }
+ ],
+ "uniques": [
+  "Lavianga's Spirits"
+ ],
+ "keystones": []
+}

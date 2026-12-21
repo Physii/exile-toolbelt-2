@@ -15,6 +15,10 @@ import { setupNotes } from './notes.ts';
 import { setupBar } from './bar.ts';
 import { setupRegex } from './regex.ts';
 import { setupLeveling, setupStrip } from './leveling.ts';
+import { setupEndgame } from './endgame.ts';
+import { setupBuilds } from './builds.ts';
+import { setupFirstRun } from './setup.ts';
+import { setupOverlaySettings } from './overlay-settings.ts';
 
 const changeText = (n?: number) => (n == null ? '' : `${n > 0 ? '+' : ''}${n.toFixed(Math.abs(n) < 10 ? 1 : 0)}%`);
 
@@ -1063,14 +1067,24 @@ async function start() {
     ({ settings, failedHotkeys } = await api.saveSettings(patch));
   });
   refresh.leveling();
+  refresh.endgame = setupEndgame();
+  refresh.builds = setupBuilds(() => settings);
   refresh.character = setupCharacter(() => settings, async (patch) => {
     ({ settings, failedHotkeys } = await api.saveSettings(patch));
   });
   refresh.character();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh[tab]?.(); });
   setupSettings();
+  refresh.settings = setupOverlaySettings(() => settings, async (patch) => {
+    ({ settings, failedHotkeys } = await api.saveSettings(patch));
+  });
   setupMarket();
-  if (!tab) showTab('character');
+  refresh.setup = setupFirstRun(() => settings, async (patch) => {
+    ({ settings, failedHotkeys } = await api.saveSettings(patch));
+    $<HTMLInputElement>('set-league').value = settings.league; // Settings' form was filled at the start
+  }, () => showTab('character'));
+  $('run-setup').addEventListener('click', () => showTab('setup'));
+  if (!tab) showTab(settings.setupDone ? 'character' : 'setup');
 }
 
 void start();

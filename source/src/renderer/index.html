@@ -11,9 +11,11 @@
     <header>
       <nav role="tablist" aria-label="Tools">
         <button role="tab" data-tab="character">Character</button>
+        <button role="tab" data-tab="builds">Builds</button>
         <button role="tab" data-tab="market">Market</button>
         <button role="tab" data-tab="tools">Tools</button>
         <button role="tab" data-tab="leveling">Leveling</button>
+        <button role="tab" data-tab="endgame">Endgame</button>
         <button role="tab" data-tab="regex">Regex</button>
         <button role="tab" data-tab="notes">Notes</button>
         <button role="tab" data-tab="settings">Settings</button>
@@ -76,6 +78,7 @@
             <h3>Resistances</h3>
             <table id="char-resists" class="char-table"></table>
             <p id="char-attributes" class="note"></p>
+            <div id="char-equipped" class="char-equipped" hidden></div>
             <button type="button" id="char-tips-toggle" class="tips-toggle" aria-expanded="false" aria-controls="char-tips">Suggestions</button>
             <ul id="char-tips" class="char-tips" hidden></ul>
             <h3>From Path of Building</h3>
@@ -92,6 +95,29 @@
           <button type="button" id="char-find-pob" title="Pick Path of Building-PoE2.exe">Find it</button>
           <button>Use this</button>
         </form>
+      </div></section>
+      <section id="setup"><div class="pad scroll setup">
+        <h2>Set up Exile Toolbelt 2</h2>
+        <p class="note">Toolbelt finds most of this itself. Check each step, then you're done. You can come back here from Settings.</p>
+        <ol id="setup-steps" class="setup-steps"></ol>
+        <p id="setup-problem" class="note bad" role="status"></p>
+        <button type="button" id="setup-done" class="primary">Done</button>
+      </div></section>
+      <section id="builds"><div class="pad scroll bc">
+        <div id="bc-compare" class="bc-main" aria-live="polite"></div>
+        <div class="bc-side">
+          <h2>Add a build</h2>
+          <form id="bc-form" class="bc-form">
+            <textarea id="bc-code" rows="4" spellcheck="false" placeholder="Paste a Path of Building code, or a pobb.in, pob.codes or Maxroll link" aria-label="Path of Building code or link"></textarea>
+            <input id="bc-build-name" maxlength="80" placeholder="Name (optional)" aria-label="Build name">
+            <button id="bc-add" class="primary">Compare</button>
+            <p id="bc-status" class="note" role="status"></p>
+          </form>
+          <p class="note">On poe.ninja, open a character and use its Path of Building button to copy the code. In a guide, look for the Path of Building or pobb.in link.</p>
+          <button type="button" id="bc-ninja">Browse builds on poe.ninja</button>
+          <h3 id="bc-list-head" hidden>Saved builds</h3>
+          <ul id="bc-list" class="bc-saved"></ul>
+        </div>
       </div></section>
       <section id="market">
         <aside id="categories" aria-label="Price categories"></aside>
@@ -143,6 +169,7 @@
         <div class="lev-side">
           <h3>Run</h3>
           <p id="lev-clock" class="lev-clock">Not started</p>
+          <p id="lev-deaths" class="note" hidden></p>
           <table id="lev-splits" class="lev-splits"></table>
           <div class="lev-buttons">
             <button type="button" id="lev-start">Start now</button>
@@ -150,12 +177,6 @@
             <button type="button" id="lev-reset" class="plain">Reset</button>
           </div>
           <p class="note">A run starts by itself when a new character enters The Riverbank. Each new act is a split.</p>
-          <div id="lev-maps-box" hidden>
-            <h3>Mapping</h3>
-            <p id="lev-maps-sum"></p>
-            <p id="lev-maps-loot" class="note"></p>
-            <ul id="lev-maps" class="lev-list"></ul>
-          </div>
           <h3>Recent areas</h3>
           <ul id="lev-recent" class="lev-list"></ul>
           <h3>Setup</h3>
@@ -165,6 +186,14 @@
             <input id="lev-path" spellcheck="false" placeholder="Path to Client.txt (blank finds it)" aria-label="Path to Path of Exile 2's Client.txt">
             <button>Use this</button>
           </form>
+        </div>
+      </div></section>
+      <section id="endgame"><div class="pad scroll eg">
+        <div id="eg-session" class="eg-main"></div>
+        <div class="eg-side">
+          <h2 id="eg-who">Endgame</h2>
+          <p id="eg-done" class="note"></p>
+          <div id="eg-list"></div>
         </div>
       </div></section>
       <section id="regex">
@@ -253,6 +282,7 @@
           <button type="button" id="open-issues">GitHub issues</button>
         </div>
         <h2>General</h2>
+        <div class="field">Toolbelt's setup page: the game's log, Path of Building, league, hotkeys <button type="button" id="run-setup">Run setup again</button></div>
         <label class="field">League (leave blank for the current one) <input id="set-league" list="leagues" spellcheck="false"></label>
         <datalist id="leagues"></datalist>
         <label class="field">Opacity (lower is more see-through) <input id="set-opacity" type="range" min="40" max="100" step="2"></label>
@@ -265,6 +295,20 @@
         <p class="note">Close Exiled Exchange 2 if it uses the same hotkeys. The item and quick bar hotkeys only work in Path of Exile 2, and each press of an item hotkey copies the item under your cursor. They can be F1 to F24, or Ctrl or Alt with a letter (not C) or number. The panel hotkey works in every app. Leave a hotkey blank to turn it off.</p>
         <button class="primary">Save settings</button>
         <p id="settings-note" class="note" role="status"></p>
+        <h2>Stream overlay</h2>
+        <p class="note">A box for OBS with your level, main skill DPS, maps, loot and deaths this session, in your channel's colours. It updates every two seconds.</p>
+        <label class="field">Show the stream overlay <input id="set-overlay" type="checkbox"></label>
+        <div class="field">Show <span id="overlay-stats" class="overlay-stats"></span></div>
+        <label class="field">Layout
+          <select id="set-overlay-layout"><option value="row">In a row</option><option value="column">In a column</option></select>
+        </label>
+        <label class="field">Port <input id="set-overlay-port" class="limit" inputmode="numeric"></label>
+        <div class="overlay-url">
+          <input id="overlay-url" readonly aria-label="The overlay's address for OBS" spellcheck="false">
+          <button type="button" id="overlay-copy">Copy</button>
+          <button type="button" id="overlay-open">Preview</button>
+        </div>
+        <p id="overlay-status" class="note" role="status"></p>
         <h2>About</h2>
         <p class="note">Average prices from poe.ninja. Live listings use the trade site's web API, without signing in. GGG doesn't support apps using it and its rules don't officially allow it, so use it at your own risk. Trade stat data, base types and the unique list adapted from Exiled Exchange 2, a fork of Awakened PoE Trade (MIT licence). Game text belongs to Grinding Gear Games. Ads blocked with Ghostery's ad blocker (MPL-2.0). Alegreya fonts by Huerta Tipográfica (SIL Open Font License). This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
       </form></section>

@@ -2,18 +2,24 @@
 // builds an area, and each time a character levels up:
 //   2025/04/04 21:47:06 1056111625 3ef23365 [DEBUG Client 12032] Generating level 4 area "G1_4" with seed 2913
 //   2025/04/04 21:54:08 1056533828 3ef23365 [INFO Client 12032] : Kiwi (Huntress) is now level 3
+//   2025/04/04 21:58:41 1056806250 3ef23365 [INFO Client 12032] : Kiwi has been slain.
+// Party members' deaths and level-ups are written the same way, so only the character being played counts.
 // Reading this file is how other well-known tools follow the game; it's never written to.
+
+import { emptyProgress, noteArea, noteClass, type Progress } from './endgame.ts';
 
 export interface Area { name: string; act: number; level: number; town?: boolean; waypoint?: boolean; boss?: boolean; next?: string[] }
 export interface AreaData { source: string; areas: Record<string, Area> }
 
 export type LogEvent =
   | { kind: 'area'; at: number; id: string; level: number; seed?: number }
-  | { kind: 'level'; at: number; name: string; className: string; level: number };
+  | { kind: 'level'; at: number; name: string; className: string; level: number }
+  | { kind: 'death'; at: number; name: string };
 
 const TIME = /^(\d{4})\/(\d\d)\/(\d\d) (\d\d):(\d\d):(\d\d) /;
 const AREA = /Generating level (\d+) area "([^"]+)"(?: with seed (\d+))?/;
 const LEVEL = /\] : (.+) \(([^)]+)\) is now level (\d+)\s*$/;
+const DEATH = /\] : (\S+) has been slain\.\s*$/;
 
 /** One line of the log, or undefined if it's about something else. Times are the computer's local time. */
 export function readLogLine(line: string): LogEvent | undefined {
@@ -24,6 +30,8 @@ export function readLogLine(line: string): LogEvent | undefined {
   if (area) return { kind: 'area', at, id: area[2], level: Number(area[1]), ...(area[3] && { seed: Number(area[3]) }) };
   const level = LEVEL.exec(line);
   if (level) return { kind: 'level', at, name: level[1], className: level[2], level: Number(level[3]) };
+  const death = DEATH.exec(line);
+  if (death) return { kind: 'death', at, name: death[1] };
   return undefined;
 }
 
@@ -48,9 +56,14 @@ export interface Leveling {
   visited?: Record<string, number>;
   /** Maps run, newest last. */
   maps?: MapRun[];
+  /** Deaths and level-ups, of anyone in the area, newest last. */
+  deaths?: { at: number; name: string }[];
+  levels?: { at: number; name: string; level: number }[];
+  /** Each character's endgame, by name (src/shared/endgame.ts). Areas entered before a level-up names one are under "". */
+  progress?: Record<string, Progress>;
 }
 
-export const emptyLeveling = (): Leveling => ({ recent: [], visited: {}, maps: [] });
+export const emptyLeveling = (): Leveling => ({ recent: [], visited: {}, maps: [], deaths: [], levels: [] });
 
 /** The first area of the campaign. Entering it at level 1 starts a run. */
 export const FIRST_AREA = 'G1_1';
@@ -63,10 +76,19 @@ export const isMap = (id: string, data: AreaData) => !isHideout(id) && !data.are
 
 /** Applies some new lines of the log. */
 export function applyLog(state: Leveling, events: LogEvent[], data: AreaData): Leveling {
-  let next: Leveling = { ...state, recent: [...state.recent], visited: { ...state.visited }, maps: [...(state.maps ?? [])] };
+  let next: Leveling = {
+    ...state, recent: [...state.recent], visited: { ...state.visited }, maps: [...(state.maps ?? [])],
+    deaths: [...(state.deaths ?? [])], levels: [...(state.levels ?? [])],
+  };
+  next.progress = noteProgress(state.progress ?? {}, state.character?.name, events, data).progress;
   for (const e of events) {
     if (e.kind === 'level') {
       next.character = { name: e.name, className: e.className, level: e.level };
+      next.levels = [...next.levels!, { at: e.at, name: e.name, level: e.level }].slice(-400);
+      continue;
+    }
+    if (e.kind === 'death') {
+      next.deaths = [...next.deaths!, { at: e.at, name: e.name }].slice(-500);
       continue;
     }
     next.area = { id: e.id, level: e.level, at: e.at };
@@ -90,6 +112,26 @@ export function applyLog(state: Leveling, events: LogEvent[], data: AreaData): L
     if (area!.act > reached) next.run = { ...run, splits: [...run.splits, { act: area!.act, at: e.at }] };
   }
   return next;
+}
+
+/**
+ * Adds what some lines of the log show to each character's endgame progress. `character` is who was being played
+ * before them. Also used once on the whole log, to fill in what happened before Toolbelt kept track.
+ */
+export function noteProgress(progress: Record<string, Progress>, character: string | undefined, events: LogEvent[], data: AreaData) {
+  const out = { ...progress };
+  let who = character ?? '';
+  for (const e of events) {
+    if (e.kind === 'level') {
+      who = e.name;
+      out[who] = noteClass(out[who] ?? emptyProgress(), e.className);
+    } else if (e.kind === 'area') {
+      const before = out[who] ?? emptyProgress();
+      const after = noteArea(before, e.id, e.level, e.at, isMap(e.id, data));
+      if (after !== before) out[who] = after;
+    }
+  }
+  return { progress: out, character: who || undefined };
 }
 
 /** The areas this one leads to, with their names, leaving out side areas the data has no name for. */
@@ -127,6 +169,13 @@ export function steamLibraries(vdf: string): string[] {
 /** Maps with less than this between them are one session. */
 const SESSION_GAP = 30 * 60 * 1000;
 
+/** The character being played, with everyone's deaths and level-ups, to count only theirs. */
+export interface Who { name?: string; deaths?: Leveling['deaths']; levels?: Leveling['levels'] }
+
+/** How many times the character died since a moment, such as the start of a campaign run. */
+export const deathsSince = (who: Who, since: number, until = Infinity) =>
+  (who.deaths ?? []).filter((d) => d.name === who.name && d.at >= since && d.at < until).length;
+
 /** Something price-checked: when, and what the whole stack is worth in Exalted Orbs. */
 export interface Loot { at: number; value: number }
 
@@ -134,7 +183,7 @@ export interface Loot { at: number; value: number }
  * The latest mapping session: how many maps, how fast, and each map's time. With `loot`, also what was price-checked
  * during it: each item counts for the map it was checked in, or the hideout trip after it (until the next map).
  */
-export function mappingSession(maps: MapRun[] = [], now: number, loot: Loot[] = []) {
+export function mappingSession(maps: MapRun[] = [], now: number, loot: Loot[] = [], who?: Who) {
   if (!maps.length) return undefined;
   let first = maps.length - 1;
   while (first > 0 && maps[first].at - maps[first - 1].at < SESSION_GAP) first--;
@@ -150,12 +199,22 @@ export function mappingSession(maps: MapRun[] = [], now: number, loot: Loot[] = 
   const ends = runs.map((m, i) => runs[i + 1]?.at ?? (active ? Infinity : m.at + SESSION_GAP));
   const worth = runs.map((m, i) => loot.filter((l) => l.at >= m.at && l.at < ends[i]).reduce((sum, l) => sum + l.value, 0));
   const total = worth.reduce((a, b) => a + b, 0);
+  const end = active ? now : ends.at(-1)!;
+  const died = (who?.deaths ?? []).filter((d) => d.name === who?.name && d.at >= runs[0].at && d.at < end);
+  const deathsIn = runs.map((m, i) => died.filter((d) => d.at >= m.at && d.at < ends[i]).length);
+  const levels = (who?.levels ?? []).filter((l) => l.name === who?.name && l.at >= runs[0].at && l.at < end);
   return {
     start: runs[0].at, active, count: runs.length, average,
     perHour: span > 60_000 ? (runs.length / span) * 3_600_000 : undefined,
     /** Loot value in Exalted Orbs, in all and an hour. */
     loot: total, lootPerHour: span > 60_000 ? (total / span) * 3_600_000 : undefined,
-    runs: runs.map((m, i) => ({ ...m, took: took[i], loot: worth[i] })).reverse(),
+    /** How long the session has lasted, in hours. */
+    hours: span / 3_600_000,
+    /** The character's deaths, and levels gained, during the session. */
+    deaths: died.length,
+    levelsGained: levels.length,
+    level: levels.at(-1)?.level,
+    runs: runs.map((m, i) => ({ ...m, took: took[i], loot: worth[i], deaths: deathsIn[i] })).reverse(),
   };
 }
 

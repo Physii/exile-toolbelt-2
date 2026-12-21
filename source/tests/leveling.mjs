@@ -39,7 +39,7 @@ const levelUp = (minutesAgo, level) => line(minutesAgo, `[INFO Client 12032] : K
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'toolbelt-leveling-'));
 const log = path.join(profile, 'Client.txt');
 fs.writeFileSync(log, 'older lines\r\n'.repeat(5) + enter(40, 'G1_1', 1) + levelUp(35, 2) + enter(30, 'G1_town', 15));
-fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ hotkeys: { panel: '', check: '', wiki: '' }, clientLog: log }));
+fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ hotkeys: { panel: '', check: '', wiki: '' }, clientLog: log, setupDone: true }));
 const app = spawn(electron, ['.', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`], { stdio: 'ignore' });
 let failed = false;
 try {
@@ -89,9 +89,14 @@ try {
   // Mapping: two maps with a hideout trip in the first, then the hideout.
   fs.appendFileSync(log, enter(0, 'MapSinkhole', 79, 11) + enter(0, 'HideoutCanal', 65, 1) + enter(0, 'MapSinkhole', 79, 11)
     + enter(0, 'MapBloomingField', 80, 12) + enter(0, 'HideoutCanal', 65, 1));
-  await until(async () => /^2 maps this session/.test(await text('lev-maps-sum')), 'the mapping session');
-  assert.match(await text('lev-maps'), /Blooming Field.*level 80[\s\S]*Sinkhole.*level 79/);
-  console.log(`ok: maps are counted, with a hideout trip in the same map: ${await text('lev-maps-sum')}`);
+  // The session is on the Endgame tab.
+  await panel.run(`document.querySelector('[data-tab=endgame]').click()`);
+  const maps = () => panel.run(`[...document.querySelectorAll('#eg-session .eg-maps tbody tr')].map((r) => r.innerText.replace(/\\s+/g, ' '))`);
+  await until(async () => (await maps()).length === 2, 'the mapping session');
+  assert.match(await text('eg-session'), /Maps\s+2\b/);
+  assert.match((await maps()).join(' / '), /^Blooming Field 80 .* \/ Sinkhole 79 /);
+  console.log(`ok: maps are counted on the Endgame tab, with a hideout trip in the same map: ${(await maps()).join(' / ')}`);
+  await panel.run(`document.querySelector('[data-tab=leveling]').click()`);
 
   // In the hideout, the strip also shows prices.
   await until(async () => /1 div = \d+ ex/.test(await strip.run(`document.getElementById('strip').innerText`)), 'prices on the strip', 30000);
@@ -107,7 +112,7 @@ try {
   await until(async () => /Following/.test(await text('lev-log')), 'the log again');
   // Reading the log again doesn't count anything twice, and the hideout has no act checklist.
   await sleep(1500);
-  assert.match(await text('lev-maps-sum'), /^2 maps this session/);
+  assert.equal((await maps()).length, 2);
   assert.equal(await panel.run(`document.getElementById('lev-act-box').hidden`), true);
   console.log('ok: reading the log again counts nothing twice');
 
